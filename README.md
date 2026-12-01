@@ -6,10 +6,10 @@
 
 **Android proxy client, powered by [sing-box](https://github.com/SagerNet/sing-box)**
 
-[![Release](https://img.shields.io/github/v/release/throneproj/ThroneForAndroid?style=flat-square&label=release&color=2F80ED)](https://github.com/throneproj/ThroneForAndroid/releases/latest)
-[![Downloads](https://img.shields.io/github/downloads/throneproj/ThroneForAndroid/total?style=flat-square&logo=github&label=downloads)](https://github.com/throneproj/ThroneForAndroid/releases)
-[![Stars](https://img.shields.io/github/stars/throneproj/ThroneForAndroid?style=flat-square&logo=github&label=stars)](https://github.com/throneproj/ThroneForAndroid/stargazers)
-[![License](https://img.shields.io/github/license/throneproj/ThroneForAndroid?style=flat-square&color=6E7781)](LICENSE)
+[![Release](https://img.shields.io/github/v/release/momo20-mo/ThroneForAndroid?style=flat-square&label=release&color=2F80ED)](https://github.com/momo20-mo/ThroneForAndroid/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/momo20-mo/ThroneForAndroid/total?style=flat-square&logo=github&label=downloads)](https://github.com/momo20-mo/ThroneForAndroid/releases)
+[![Stars](https://img.shields.io/github/stars/momo20-mo/ThroneForAndroid?style=flat-square&logo=github&label=stars)](https://github.com/momo20-mo/ThroneForAndroid/stargazers)
+[![License](https://img.shields.io/github/license/momo20-mo/ThroneForAndroid?style=flat-square&color=6E7781)](LICENSE)
 [![Telegram](https://img.shields.io/badge/Telegram-@ThroneProj-26A5E4?style=flat-square&logo=telegram&logoColor=white)](https://t.me/ThroneProj)
 
 </div>
@@ -39,7 +39,7 @@ Throne for Android manages proxy profiles and subscriptions, routes traffic with
 
 ## Installation
 
-APKs for arm64-v8a, armeabi-v7a and x86_64 are on [GitHub Releases](https://github.com/throneproj/ThroneForAndroid/releases), with a `SHA256SUMS` file to verify them. Throne runs on Android 7.0 (API 24) or newer, including Android TV.
+APKs for arm64-v8a, armeabi-v7a and x86_64 are on [GitHub Releases](https://github.com/momo20-mo/ThroneForAndroid/releases), with a `SHA256SUMS` file to verify them. Throne runs on Android 7.0 (API 24) or newer, including Android TV.
 
 ### Upgrading from 1.x
 Releases from v2.0.0 on are signed with a new key, so Android refuses to install them over a 1.x release (signature conflict). Uninstall the old release first, then import your subscriptions and profiles again: old local configurations are not migrated.
