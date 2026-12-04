@@ -98,6 +98,7 @@ object SettingsMapper {
             dnsPersistCache = DataStore.dnsPersistCache,
             dnsReverseMapping = DataStore.dnsReverseMapping,
             dnsObject = DataStore.dnsObject,
+            customDnsServerJson = DataStore.customDnsServer,
             dnsFinalOut = routeDns.dnsFinalOut,
             dnsOptimistic = DataStore.dnsOptimistic,
             dnsOptimisticTimeout = DataStore.dnsOptimisticTimeout,

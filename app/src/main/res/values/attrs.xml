@@ -24,5 +24,9 @@
         <attr name="jsonAllowEmpty" format="boolean" />
         <!-- The document must be a JSON object (default true). -->
         <attr name="jsonRequireObject" format="boolean" />
+        <!-- Comma-separated object keys that must be non-empty strings when the document is non-empty. -->
+        <attr name="jsonRequiredFields" format="string" />
+        <!-- Allow either a JSON object, a JSON array of objects, or `{ {...}, {...} }` object lists. -->
+        <attr name="jsonAllowObjectArray" format="boolean" />
     </declare-styleable>
 </resources>

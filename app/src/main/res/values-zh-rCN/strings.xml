@@ -3240,4 +3240,7 @@
     <string name="scan_resolver_editor_takes">已打开的 \"%1$s\" 编辑器现在从 IP 列表 \"%2$s\" 获取解析器；请在该编辑器中保存配置以保留此更改。</string>
     <string name="scan_resolver_profile_store_failed">保存配置失败。</string>
     <string name="scan_resolver_profile_takes">\"%1$s\" 现在从 IP 列表 \"%2$s\" 获取解析器。</string>
+    <string name="custom_dns_server">自定义服务器</string>
+    <string name="json_required_field">字段“%1$s”为必填项，不能为空。</string>
+    <string name="json_must_be_object_or_array">文档必须是 JSON 对象或 JSON 对象数组。</string>
 </resources>

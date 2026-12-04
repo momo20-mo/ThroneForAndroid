@@ -224,6 +224,7 @@ object DataStore : OnPreferenceDataStoreChangeListener {
     var dnsReverseMapping by SettingsRegistry.DNS_REVERSE_MAPPING
     var useDnsObject by SettingsRegistry.USE_DNS_OBJECT
     var dnsObject by SettingsRegistry.DNS_OBJECT
+    var customDnsServer by SettingsRegistry.CUSTOM_DNS_SERVER
 
     // presets
     var muxProtocol by SettingsRegistry.MUX_PROTOCOL

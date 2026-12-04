@@ -1234,6 +1234,18 @@ class ConfigGenerator @JvmOverloads constructor(
         dnsLocalObj["tag"] = Tags.DNS_LOCAL
         servers.add(dnsLocalObj)
 
+        if (!state.forTest) {
+            for (server in CustomDnsServerInput.parseServers(settings.customDnsServerJson)) {
+                servers.add(server)
+            }
+        }
+
+        if (!state.forTest) {
+            for (server in CustomDnsServerInput.parseServers(settings.customDnsServerJson)) {
+                servers.add(server)
+            }
+        }
+
         // Each resolver's rule is prepended to the head rules in turn (:1150-1165), so the last one leads.
         val echRules = ArrayList<JsonObject>()
         var echDnsIdx = 0

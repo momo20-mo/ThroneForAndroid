@@ -231,6 +231,7 @@ object SettingsRegistry {
     @JvmField val DNS_REVERSE_MAPPING = bool("dns_reverse_mapping", false)
     @JvmField val USE_DNS_OBJECT = bool("use_dns_object", false)
     @JvmField val DNS_OBJECT = string("dns_object", "")
+    @JvmField val CUSTOM_DNS_SERVER = string("custom_dns_server", "")
 
     // ------------------------------------------------------------------------------------------------ presets
 

@@ -3322,4 +3322,7 @@
     <string name="scan_resolver_editor_takes">ویرایشگر باز «%1$s» اکنون ریزالورها را از فهرست IP «%2$s» می‌گیرد؛ برای حفظ این تغییر، پروفایل را همان‌جا ذخیره کنید.</string>
     <string name="scan_resolver_profile_store_failed">ذخیره پروفایل ناموفق بود.</string>
     <string name="scan_resolver_profile_takes">«%1$s» اکنون ریزالورها را از فهرست IP «%2$s» می‌گیرد.</string>
+    <string name="custom_dns_server">سرور سفارشی</string>
+    <string name="json_required_field">فیلد «%1$s» الزامی است و نمی‌تواند خالی باشد.</string>
+    <string name="json_must_be_object_or_array">سند باید یک شیء JSON یا آرایه‌ای از اشیاء JSON باشد.</string>
 </resources>

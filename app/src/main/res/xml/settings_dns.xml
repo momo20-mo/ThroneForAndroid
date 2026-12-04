@@ -38,6 +38,14 @@
             app:key="dns_final_out"
             app:title="@string/dns_final_out"
             app:useSimpleSummaryProvider="true" />
+        <moe.matsuri.nb4a.ui.EditConfigPreference
+            app:icon="@drawable/ic_action_dns"
+            app:jsonAllowEmpty="true"
+            app:jsonAllowObjectArray="true"
+            app:jsonRequiredFields="tag,type"
+            app:jsonSchema="#/$defs/DNSServer"
+            app:key="custom_dns_server"
+            app:title="@string/custom_dns_server" />
     </PreferenceCategory>
 
     <PreferenceCategory

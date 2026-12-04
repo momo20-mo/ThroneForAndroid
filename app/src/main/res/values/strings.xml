@@ -3487,4 +3487,7 @@
     <string name="scan_resolver_editor_takes">The open editor of \"%1$s\" now takes resolvers from the IP list \"%2$s\"; save the profile there to keep it.</string>
     <string name="scan_resolver_profile_store_failed">Failed to store the profile.</string>
     <string name="scan_resolver_profile_takes">\"%1$s\" now takes resolvers from the IP list \"%2$s\".</string>
+    <string name="custom_dns_server">Custom server</string>
+    <string name="json_required_field">Field \"%1$s\" is required and cannot be empty.</string>
+    <string name="json_must_be_object_or_array">The document must be a JSON object or an array of JSON objects.</string>
 </resources>

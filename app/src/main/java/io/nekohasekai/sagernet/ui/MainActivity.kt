@@ -647,9 +647,9 @@ class MainActivity : ThemedActivity(),
     override fun onPreferenceDataStoreChanged(store: PreferenceDataStore, key: String) {
         when (key) {
             Key.SERVICE_MODE -> onBinderDied()
-            // The JSON editors of custom_inbound and dns_object write here from their own activity.
+            // The JSON editors of custom_inbound, custom_dns_server and dns_object write here from their own activity.
             Key.PROXY_APPS, Key.BYPASS_MODE, Key.INDIVIDUAL,
-            SettingsRegistry.CUSTOM_INBOUND.key, SettingsRegistry.DNS_OBJECT.key -> {
+            SettingsRegistry.CUSTOM_INBOUND.key, SettingsRegistry.CUSTOM_DNS_SERVER.key, SettingsRegistry.DNS_OBJECT.key -> {
                 if (DataStore.serviceState.canStop) {
                     snackbar(getString(R.string.need_reload)).setAction(R.string.apply) {
                         SagerNet.reloadService()

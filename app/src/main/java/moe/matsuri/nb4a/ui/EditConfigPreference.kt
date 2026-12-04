@@ -40,6 +40,8 @@ class EditConfigPreference : Preference {
     var schemaProvider: (() -> List<String>)? = null
     var allowEmpty = false
     var requireObject = true
+    var allowObjectArray = false
+    var requiredFields: List<String> = emptyList()
     var relaxations: JsonRelaxations? = null
 
     // A provider rather than a getSummary() override, so ValidationForm can wrap it with the row's problems.
@@ -55,6 +57,10 @@ class EditConfigPreference : Preference {
             }
             allowEmpty = array.getBoolean(R.styleable.EditConfigPreference_jsonAllowEmpty, false)
             requireObject = array.getBoolean(R.styleable.EditConfigPreference_jsonRequireObject, true)
+            allowObjectArray = array.getBoolean(R.styleable.EditConfigPreference_jsonAllowObjectArray, false)
+            array.getString(R.styleable.EditConfigPreference_jsonRequiredFields)?.let { fields ->
+                requiredFields = fields.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+            }
         } finally {
             array.recycle()
         }
@@ -73,6 +79,8 @@ class EditConfigPreference : Preference {
             schemaRoots = schemaProvider?.invoke() ?: schemaRoots,
             allowEmpty = allowEmpty,
             requireObject = requireObject,
+            allowObjectArray = allowObjectArray,
+            requiredFields = requiredFields,
             relaxations = relaxations,
             title = title,
         )

@@ -84,6 +84,7 @@ class DnsSettingsFragment : SettingsScreenFragment(R.xml.settings_dns) {
         val servers = pref<PreferenceCategory>(KEY_SERVERS)
         val behaviour = pref<PreferenceCategory>(KEY_BEHAVIOUR)
         val advanced = pref<Preference>(KEY_ADVANCED)
+        pref<EditConfigPreference>(SettingsRegistry.CUSTOM_DNS_SERVER.key).useConfigStore(SettingsRegistry.CUSTOM_DNS_SERVER.key)
         val dnsObject = pref<EditConfigPreference>(SettingsRegistry.DNS_OBJECT.key)
         dnsObject.useConfigStore(SettingsRegistry.DNS_OBJECT.key)
         fun sync(useObject: Boolean) {

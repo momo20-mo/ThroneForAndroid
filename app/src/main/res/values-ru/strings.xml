@@ -3456,4 +3456,7 @@
     <string name="scan_resolver_editor_takes">Открытый редактор профиля «%1$s» теперь берёт резолверы из списка IP «%2$s»; сохраните профиль там, чтобы не потерять изменение.</string>
     <string name="scan_resolver_profile_store_failed">Не удалось сохранить профиль.</string>
     <string name="scan_resolver_profile_takes">Профиль «%1$s» теперь берёт резолверы из списка IP «%2$s».</string>
+    <string name="custom_dns_server">Пользовательский сервер</string>
+    <string name="json_required_field">Поле «%1$s» обязательно для заполнения и не может быть пустым.</string>
+    <string name="json_must_be_object_or_array">Документ должен быть объектом JSON или массивом объектов JSON.</string>
 </resources>

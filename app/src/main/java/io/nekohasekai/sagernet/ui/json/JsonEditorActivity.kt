@@ -32,12 +32,14 @@ import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.databinding.ItemJsonProblemBinding
 import io.nekohasekai.sagernet.databinding.LayoutJsonEditorBinding
 import io.nekohasekai.sagernet.ktx.Logs
+import io.nekohasekai.sagernet.outbound.config.CustomDnsServerInput
 import io.nekohasekai.sagernet.ui.ThemedActivity
 import io.nekohasekai.sagernet.ui.json.engine.JsonFormatter
 import io.nekohasekai.sagernet.ui.json.engine.JsonIssue
 import io.nekohasekai.sagernet.ui.json.engine.JsonSpan
 import io.nekohasekai.sagernet.ui.json.engine.JsonTree
 import io.nekohasekai.sagernet.ui.json.engine.JsonType
+import io.nekohasekai.sagernet.ui.json.engine.JsonValue
 import io.nekohasekai.sagernet.ui.json.engine.SchemaCompletion
 import io.nekohasekai.sagernet.ui.json.engine.SchemaStore
 import io.nekohasekai.sagernet.ui.json.engine.SchemaValidator
@@ -69,6 +71,8 @@ class JsonEditorActivity : ThemedActivity() {
         const val EXTRA_SCHEMA_ROOTS = "schemaRoots"
         const val EXTRA_ALLOW_EMPTY = "allowEmpty"
         const val EXTRA_REQUIRE_OBJECT = "requireObject"
+        const val EXTRA_ALLOW_OBJECT_ARRAY = "allowObjectArray"
+        const val EXTRA_REQUIRED_FIELDS = "requiredFields"
 
         /** [JsonRelaxations]. */
         const val EXTRA_RELAXATIONS = "relaxations"
@@ -91,6 +95,8 @@ class JsonEditorActivity : ThemedActivity() {
             schemaRoots: List<String> = emptyList(),
             allowEmpty: Boolean = false,
             requireObject: Boolean = true,
+            allowObjectArray: Boolean = false,
+            requiredFields: List<String> = emptyList(),
             relaxations: JsonRelaxations? = null,
             title: CharSequence? = null,
         ): Intent = Intent(context, JsonEditorActivity::class.java).apply {
@@ -99,6 +105,8 @@ class JsonEditorActivity : ThemedActivity() {
             putExtra(EXTRA_SCHEMA_ROOTS, schemaRoots.toTypedArray())
             putExtra(EXTRA_ALLOW_EMPTY, allowEmpty)
             putExtra(EXTRA_REQUIRE_OBJECT, requireObject)
+            putExtra(EXTRA_ALLOW_OBJECT_ARRAY, allowObjectArray)
+            if (requiredFields.isNotEmpty()) putExtra(EXTRA_REQUIRED_FIELDS, requiredFields.toTypedArray())
             if (relaxations != null) putExtra(EXTRA_RELAXATIONS, relaxations)
             if (title != null) putExtra(EXTRA_TITLE, title)
         }
@@ -112,6 +120,8 @@ class JsonEditorActivity : ThemedActivity() {
     private var schemaRoots: List<String> = emptyList()
     private var allowEmpty = false
     private var requireObject = true
+    private var allowObjectArray = false
+    private var requiredFields: List<String> = emptyList()
     private var relaxations = JsonRelaxations()
     private var baseline = ""
 
@@ -179,6 +189,8 @@ class JsonEditorActivity : ThemedActivity() {
         schemaRoots = intent.getStringArrayExtra(EXTRA_SCHEMA_ROOTS)?.toList() ?: emptyList()
         allowEmpty = intent.getBooleanExtra(EXTRA_ALLOW_EMPTY, false)
         requireObject = intent.getBooleanExtra(EXTRA_REQUIRE_OBJECT, true)
+        allowObjectArray = intent.getBooleanExtra(EXTRA_ALLOW_OBJECT_ARRAY, false)
+        requiredFields = intent.getStringArrayExtra(EXTRA_REQUIRED_FIELDS)?.toList().orEmpty()
         intent.getParcelableExtra<JsonRelaxations>(EXTRA_RELAXATIONS)?.let { relaxations = it }
     }
 
@@ -187,9 +199,13 @@ class JsonEditorActivity : ThemedActivity() {
         val raw = (if (useConfigStore) DataStore.configurationStore.getString(key)
         else DataStore.profileCacheStore.getString(key)) ?: ""
         if (raw.isBlank()) return ""
-        val root = JsonTree.parse(raw).root ?: return raw
-        return JsonFormatter.format(raw, root)
+        val normalized = normalizeInput(raw)
+        val root = JsonTree.parse(normalized).root ?: return raw
+        return JsonFormatter.format(normalized, root)
     }
+
+    private fun normalizeInput(text: String): String =
+        if (allowObjectArray) CustomDnsServerInput.normalizeBraceList(text) else text
 
     private fun setupEditor() {
         val accent = JsonColors.accent(this)
@@ -294,20 +310,111 @@ class JsonEditorActivity : ThemedActivity() {
 
     private fun check(text: String, validator: SchemaValidator?): List<JsonIssue> {
         if (text.isBlank()) return emptyList()
-        val parsed = JsonTree.parse(text)
+        val parsed = JsonTree.parse(normalizeInput(text))
         val root = parsed.root ?: return listOf(JsonIssue(Severity.Error, parsed.error, "", parsed.errorSpan))
         val found = ArrayList<JsonIssue>()
-        if (requireObject && root.type != JsonType.Object) {
-            found.add(JsonIssue(Severity.Error, getString(R.string.json_must_be_object), "", JsonSpan(root.span.offset, 1)))
-        }
+        found.addAll(structureIssues(root))
+        val targets = validationTargets(root)
         if (validator != null) {
-            try {
-                found.addAll(validator.validate(root))
-            } catch (e: Exception) {
-                Logs.w(e)
+            for (target in targets) {
+                try {
+                    found.addAll(validator.validate(target))
+                } catch (e: Exception) {
+                    Logs.w(e)
+                }
             }
         }
+        for (issue in collectRequiredFieldIssues(root)) {
+            val field = issue.pointer.substringAfterLast('/')
+            val duplicated = found.any {
+                it.severity == Severity.Error &&
+                    (it.pointer == issue.pointer || it.message == "Missing required field \"$field\"")
+            }
+            if (!duplicated) found.add(issue)
+        }
         return found
+    }
+
+    private fun structureIssues(root: JsonValue): List<JsonIssue> {
+        if (root.type == JsonType.Object) return emptyList()
+        if (allowObjectArray && root.type == JsonType.Array) {
+            if (root.elements.isEmpty()) {
+                return listOf(
+                    JsonIssue(
+                        Severity.Error,
+                        getString(R.string.json_must_be_object_or_array),
+                        "",
+                        JsonSpan(root.span.offset, 1),
+                    )
+                )
+            }
+            val issues = ArrayList<JsonIssue>()
+            for ((index, element) in root.elements.withIndex()) {
+                if (element.type != JsonType.Object) {
+                    issues.add(
+                        JsonIssue(
+                            Severity.Error,
+                            getString(R.string.json_must_be_object),
+                            "/$index",
+                            element.span,
+                        )
+                    )
+                }
+            }
+            return issues
+        }
+        if (!requireObject) return emptyList()
+        val messageRes = if (allowObjectArray) R.string.json_must_be_object_or_array else R.string.json_must_be_object
+        return listOf(JsonIssue(Severity.Error, getString(messageRes), "", JsonSpan(root.span.offset, 1)))
+    }
+
+    private fun validationTargets(root: JsonValue): List<JsonValue> = when {
+        root.type == JsonType.Object -> listOf(root)
+        allowObjectArray && root.type == JsonType.Array -> root.elements.filter { it.type == JsonType.Object }
+        !requireObject -> listOf(root)
+        else -> emptyList()
+    }
+
+    private fun collectRequiredFieldIssues(root: JsonValue): List<JsonIssue> = when {
+        requiredFields.isEmpty() -> emptyList()
+        root.type == JsonType.Object -> requiredFieldIssues(root, "")
+        allowObjectArray && root.type == JsonType.Array -> buildList {
+            for ((index, element) in root.elements.withIndex()) {
+                if (element.type == JsonType.Object) addAll(requiredFieldIssues(element, "/$index"))
+            }
+        }
+        else -> emptyList()
+    }
+
+    private fun requiredFieldIssues(obj: JsonValue, prefix: String): List<JsonIssue> {
+        val missing = ArrayList<JsonIssue>()
+        for (field in requiredFields) {
+            val pointer = "$prefix/$field"
+            val index = obj.indexOfKey(field)
+            if (index < 0) {
+                missing.add(
+                    JsonIssue(
+                        Severity.Error,
+                        getString(R.string.json_required_field, field),
+                        pointer,
+                        JsonSpan(obj.span.offset, 1),
+                    )
+                )
+            } else {
+                val member = obj.members[index]
+                if (member.type != JsonType.String || member.string.isBlank()) {
+                    missing.add(
+                        JsonIssue(
+                            Severity.Error,
+                            getString(R.string.json_required_field, field),
+                            pointer,
+                            member.span,
+                        )
+                    )
+                }
+            }
+        }
+        return missing
     }
 
     private fun showDiagnostics(found: List<JsonIssue>) {
@@ -360,12 +467,13 @@ class JsonEditorActivity : ThemedActivity() {
     private fun format() {
         val text = editor.text.toString()
         if (text.isBlank()) return
-        val root = JsonTree.parse(text).root
+        val normalized = normalizeInput(text)
+        val root = JsonTree.parse(normalized).root
         if (root == null) {
             alert(getString(R.string.json_fix_before_format))
             return
         }
-        val formatted = JsonFormatter.format(text, root)
+        val formatted = JsonFormatter.format(normalized, root)
         if (formatted == text) return
         val content = editor.text
         content.replace(0, content.length, formatted)
@@ -382,7 +490,8 @@ class JsonEditorActivity : ThemedActivity() {
             if (allowEmpty) store("") else alert(JsonTree.parse(text).error)
             return
         }
-        val parsed = JsonTree.parse(text)
+        val normalized = normalizeInput(text)
+        val parsed = JsonTree.parse(normalized)
         val root = parsed.root
         if (root == null) {
             jumpTo(parsed.errorSpan.offset)
@@ -390,15 +499,24 @@ class JsonEditorActivity : ThemedActivity() {
             alert(getString(R.string.json_caret_issue, position[0], position[1], parsed.error))
             return
         }
-        if (requireObject && root.type != JsonType.Object) {
-            alert(getString(R.string.json_must_be_object))
+        val structuralErrors = structureIssues(root)
+        if (structuralErrors.isNotEmpty()) {
+            jumpTo(structuralErrors.first().span.offset)
+            alert(structuralErrors.first().message)
             return
         }
-        val formatted = JsonFormatter.format(text, root)
+        val missingRequired = collectRequiredFieldIssues(root)
+        if (missingRequired.isNotEmpty()) {
+            jumpTo(missingRequired.first().span.offset)
+            alert(missingRequired.joinToString("\n") { it.message })
+            return
+        }
+        val formatted = JsonFormatter.format(normalized, root)
         val validator = validator
+        val targets = validationTargets(root)
         lifecycleScope.launch {
             val errors = if (validator == null) 0 else withContext(worker) {
-                validator.validate(root).count { it.severity == Severity.Error }
+                targets.sumOf { target -> validator.validate(target).count { it.severity == Severity.Error } }
             }
             if (errors == 0) {
                 store(formatted)

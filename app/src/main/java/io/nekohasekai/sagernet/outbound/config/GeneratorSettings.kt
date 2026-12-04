@@ -88,6 +88,8 @@ data class GeneratorSettings(
     val dnsReverseMapping: Boolean = false,
     /** dns_object: the raw dns section used when BuildContext.useDnsObject is set without routeOwnsDns (not in tests). */
     val dnsObject: String = "",
+    /** custom_dns_server: JSON object for a custom DNS server appended to `dns.servers` when non-empty. */
+    val customDnsServerJson: String = "",
     /** dns_final_out: "remote" or "direct". */
     val dnsFinalOut: String = "remote",
     val dnsOptimistic: Boolean = false,
