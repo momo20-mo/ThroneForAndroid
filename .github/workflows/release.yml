@@ -65,7 +65,10 @@ jobs:
           TAG: ${{ steps.version.outputs.tag }}
         run: |
           set -euo pipefail
-          bash buildScript/release_notes.sh "$VERSION_NAME" > "$RUNNER_TEMP/release.md"
+          {
+            bash buildScript/release_notes.sh "$VERSION_NAME"
+            cat .github/release_footer.md
+          } > "$RUNNER_TEMP/release.md"
           gh release list --limit 1000 --json tagName --jq '.[].tagName' > "$RUNNER_TEMP/release-tags.txt"
           if grep -Fqx -- "$TAG" "$RUNNER_TEMP/release-tags.txt"; then
             DIST_FILES=(dist/*)
