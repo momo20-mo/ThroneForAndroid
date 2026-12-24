@@ -37,6 +37,9 @@ Throne for Android manages proxy profiles and subscriptions, routes traffic with
    - **每日上游同步与自动发布**：新增 [.github/workflows/sync-upstream.yml](.github/workflows/sync-upstream.yml)，每天定时检查上游最新正式 tag；若与本仓库最新正式 tag 不一致，自动将上游 tag 合并至 `main` 并触发 [.github/workflows/release.yml](.github/workflows/release.yml) 构建发布。
    - **Release 更新支持**：[.github/workflows/release.yml](.github/workflows/release.yml) 支持在目标 tag 的 Release 已存在时更新其说明和附件（保留既有 Git tag 不变）。
 
+4. **恢复拨号绑定字段**
+   - [DialFields.kt](app/src/main/java/io/nekohasekai/sagernet/outbound/common/DialFields.kt) 保留 `bind_interface`、`inet4_bind_address`、`inet6_bind_address` 写入生成的配置，使手动指定的绑定地址（如 Tailscale 地址）生效；上游为避免绑定 socket 绕过 VPN `protect()` 而移除了这些字段。
+
 ## Installation
 
 APKs for arm64-v8a, armeabi-v7a and x86_64 are on [GitHub Releases](https://github.com/momo20-mo/ThroneForAndroid/releases), with a `SHA256SUMS` file to verify them. Throne runs on Android 7.0 (API 24) or newer, including Android TV.

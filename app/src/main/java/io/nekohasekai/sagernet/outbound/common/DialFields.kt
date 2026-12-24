@@ -144,16 +144,11 @@ class DialFields {
     }
 
     /**
-     * DialFields::Build (DialFields.cpp) without the bind fields, which stay in storage and exports: sing-box skips
-     * VpnService protect for a bound socket, which then loops back into the tun (or names a desktop interface).
+     * DialFields::Build (DialFields.cpp), with the bind fields kept so manually entered values such as
+     * `inet4_bind_address` reach the generated config. Upstream omits them because a bound socket skips
+     * VpnService protect and can loop back into the tun; this fork keeps them for Tailscale / interface binding.
      */
-    fun build(ctx: BuildContext): JsonObject {
-        val obj = exportToJson()
-        obj.remove("bind_interface")
-        obj.remove("inet4_bind_address")
-        obj.remove("inet6_bind_address")
-        return obj
-    }
+    fun build(ctx: BuildContext): JsonObject = exportToJson()
 
     /** DialFields::Validate (DialFields.cpp). */
     fun validate(issues: MutableList<Issue>) {

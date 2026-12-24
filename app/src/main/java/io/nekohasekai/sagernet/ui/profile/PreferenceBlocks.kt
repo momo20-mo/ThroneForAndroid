@@ -606,7 +606,7 @@ object TransportBlock {
     }
 }
 
-/** The dial fields every outbound carries (`dial.*`), less the bind fields, which DialFields.build never emits. */
+/** The dial fields every outbound carries (`dial.*`), less the bind fields (not exposed in the editor UI). */
 object DialBlock {
     fun bind(pbm: PreferenceBindingManager, prefix: String = "dial") {
         pbm.text("$prefix.connect_timeout")
