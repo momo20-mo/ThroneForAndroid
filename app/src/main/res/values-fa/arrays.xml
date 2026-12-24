@@ -37,6 +37,7 @@
     </string-array>
 
     <string-array name="dns_final_out_entries">
+        <item>@string/dns_final_auto</item>
         <item>@string/remote_dns</item>
         <item>@string/direct_dns</item>
     </string-array>
@@ -163,10 +164,12 @@
     <string-array name="service_mode_values">
         <item>vpn</item>
         <item>proxy</item>
+        <item>root</item>
     </string-array>
     <string-array name="service_modes">
         <item>@string/service_mode_vpn</item>
         <item>@string/service_mode_proxy</item>
+        <item>@string/service_mode_root</item>
     </string-array>
 
     <string-array name="snell_network_entry">

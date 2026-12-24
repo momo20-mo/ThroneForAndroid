@@ -52,8 +52,9 @@ class RouteTesterActivity : ThemedActivity() {
         private const val PROTOCOL_AUTO = "auto"
         private const val PROTOCOL_NONE = "none"
         private val SNIFFERS = listOf(
-            "tls" to "TLS", "http" to "HTTP", "quic" to "QUIC", "dns" to "DNS", "stun" to "STUN",
-            "bittorrent" to "BitTorrent", "dtls" to "DTLS", "ssh" to "SSH", "rdp" to "RDP", "ntp" to "NTP",
+            "tls" to "TLS", "http" to "HTTP", "quic" to "QUIC", "dns" to "DNS", "stun" to "STUN", "wireguard" to "WireGuard",
+            "tailscale-disco" to "Tailscale Disco", "bittorrent" to "BitTorrent", "dtls" to "DTLS", "ssh" to "SSH", "rdp" to "RDP",
+            "ntp" to "NTP",
         )
     }
 
@@ -438,6 +439,7 @@ class RouteTesterActivity : ThemedActivity() {
         RouteRuleOriginKind.DNS_HIJACK -> getString(R.string.route_tester_dns_hijack)
         RouteRuleOriginKind.DNS_INBOUND_REJECT -> getString(R.string.route_tester_dns_in_guard)
         RouteRuleOriginKind.AD_BLOCK -> getString(R.string.route_tester_adblock)
+        RouteRuleOriginKind.TUNNEL_GATE -> getString(R.string.route_tester_tunnel_gate)
         RouteRuleOriginKind.BLOCK_FINAL -> getString(R.string.route_tester_block_final)
     }
 

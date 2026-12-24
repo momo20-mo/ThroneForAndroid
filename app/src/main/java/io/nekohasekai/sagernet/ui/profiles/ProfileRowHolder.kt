@@ -16,6 +16,7 @@ import androidx.core.view.isVisible
 import androidx.preference.PreferenceDataStore
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.card.MaterialCardView
+import com.google.android.material.elevation.ElevationOverlayProvider
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.ProxyEntity
@@ -25,6 +26,7 @@ import io.nekohasekai.sagernet.database.preference.OnPreferenceDataStoreChangeLi
 import io.nekohasekai.sagernet.ktx.alert
 import io.nekohasekai.sagernet.ktx.getColorAttr
 import io.nekohasekai.sagernet.ktx.tryToShow
+import io.nekohasekai.sagernet.ui.test.LatencyColors
 import io.nekohasekai.sagernet.ui.test.RowPhase
 import io.nekohasekai.sagernet.ui.test.ServiceCheckDialog
 import io.nekohasekai.sagernet.ui.test.ServiceResults
@@ -93,7 +95,7 @@ internal class RowContent(
                 val testing = context.getString(R.string.connection_test_testing)
                 items += Item(testing, null, testing, ltr = false)
             } else if (columns and ProxyGroup.VisibleColumns.LATENCY != 0) {
-                latency(context, profile, secondary)?.let { items += it }
+                latency(context, profile, adapter.latencyColors(context))?.let { items += it }
             }
             if (showSpeed) speeds(context, profile.dlSpeed, profile.ulSpeed, secondary)?.let { items += it }
 
@@ -167,9 +169,9 @@ internal class RowContent(
          * Profile::DisplayLatency in the latency colour: "135 ms", or the verdict of a failed, connect-only or
          * no-network test; null while untested.
          */
-        private fun latency(context: Context, profile: ProxyEntity, @ColorInt secondary: Int): Item? {
+        private fun latency(context: Context, profile: ProxyEntity, colors: LatencyColors): Item? {
             val latency = profile.latency
-            val color = profile.latencyColor().takeIf { it != 0 } ?: secondary
+            val color = colors.of(latency)
             val verdict = when {
                 latency == ProxyEntity.LATENCY_CONNECT_ONLY -> R.string.test_connect_ok
                 latency == ProxyEntity.LATENCY_INCONCLUSIVE -> R.string.test_unknown
@@ -311,18 +313,15 @@ internal class ProfileRowHolder(view: View, private val adapter: ProfileListAdap
         moreButton.setOnClickListener { button ->
             boundProfile?.let { adapter.host?.itemMenu?.showMenu(button, it, adapter) }
         }
-        val showError = View.OnClickListener {
+        // Only the result opens the error; the error line and exit IP select the profile like the rest of the card.
+        result.setOnClickListener {
             detail?.let { text -> it.context.alert(text).tryToShow() }
         }
-        result.setOnClickListener(showError)
-        exitIp.setOnClickListener(showError)
         services.setOnClickListener {
             val profile = boundProfile ?: return@setOnClickListener
             ServiceCheckDialog.show(it.context, profile.displayName(), profile.serviceChecks)
         }
-        error.setOnClickListener(showError)
         result.isFocusable = false
-        exitIp.isFocusable = false
         services.isFocusable = false
         view.findViewById<ImageView>(R.id.shareIcon).setColorFilter(Color.GRAY)
     }
@@ -366,11 +365,8 @@ internal class ProfileRowHolder(view: View, private val adapter: ProfileListAdap
         error.maxLines = if (adapter.isCompact) 1 else 2
         error.isVisible = content.error != null && !content.brief
         detail = content.detail
-        val failed = content.error != null
         result.isClickable = content.detail != null
-        exitIp.isClickable = failed
         services.isClickable = content.services.isNotEmpty()
-        error.isClickable = failed
         contentBound = true
         boundTx = profile.tx
         boundRx = profile.rx
@@ -415,22 +411,46 @@ internal class ProfileRowHolder(view: View, private val adapter: ProfileListAdap
 
     private fun applyCardColors(selected: Boolean, checked: Boolean) {
         val context = card.context
-        val surface = context.getColorAttr(R.attr.colorSurface)
-        var background = surface
         selectedIndicator.isVisible = selected
         // The shadow does not show on OLED black, so that theme outlines the card instead
         val stroke = context.getColorAttr(R.attr.profileCardStrokeColor)
         if (stroke != 0) card.strokeColor = stroke
         card.strokeWidth = if (stroke != 0) context.resources.getDimensionPixelSize(R.dimen.card_stroke_width) else 0
         card.cardElevation = context.resources.getDimension(R.dimen.profile_card_elevation_classic)
-        if (selected) {
-            val primary = context.getColorAttr(R.attr.selectedColorPrimary)
-            background = ColorUtils.compositeColors(ColorUtils.setAlphaComponent(primary, 20), surface)
+        card.setCardBackgroundColor(cardBackground(context, selected, checked))
+    }
+
+    companion object {
+        /** The surface, tinted for the selected profile and again for a checked row. */
+        @ColorInt
+        private fun cardBackground(context: Context, selected: Boolean, checked: Boolean): Int {
+            var background = context.getColorAttr(R.attr.colorSurface)
+            if (selected) {
+                val primary = context.getColorAttr(R.attr.selectedColorPrimary)
+                background = ColorUtils.compositeColors(ColorUtils.setAlphaComponent(primary, 20), background)
+            }
+            if (checked) {
+                val accent = context.getColorAttr(R.attr.colorAccent)
+                background = ColorUtils.compositeColors(ColorUtils.setAlphaComponent(accent, 48), background)
+            }
+            return background
         }
-        if (checked) {
-            val accent = context.getColorAttr(R.attr.colorAccent)
-            background = ColorUtils.compositeColors(ColorUtils.setAlphaComponent(accent, 48), background)
+
+        /**
+         * Latency colours readable on every card background: plain (with the elevation overlay a dark theme paints
+         * on the bare surface), selected, checked and both.
+         */
+        fun latencyColors(context: Context): LatencyColors {
+            val elevation = context.resources.getDimension(R.dimen.profile_card_elevation_classic)
+            val plain = ElevationOverlayProvider(context)
+                .compositeOverlayIfNeeded(cardBackground(context, selected = false, checked = false), elevation)
+            return LatencyColors.text(
+                context,
+                plain,
+                cardBackground(context, selected = true, checked = false),
+                cardBackground(context, selected = false, checked = true),
+                cardBackground(context, selected = true, checked = true),
+            )
         }
-        card.setCardBackgroundColor(background)
     }
 }

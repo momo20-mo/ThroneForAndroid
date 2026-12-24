@@ -3,10 +3,14 @@ package io.nekohasekai.sagernet.database
 import io.nekohasekai.sagernet.Key
 import io.nekohasekai.sagernet.SpeedTestSettings
 import io.nekohasekai.sagernet.database.preference.SettingsStore
+import io.nekohasekai.sagernet.outbound.common.TLS_FRAGMENT_METHODS
+import io.nekohasekai.sagernet.outbound.common.TLS_FRAGMENT_RECORD
+import io.nekohasekai.sagernet.outbound.common.TLS_FRAGMENT_SEGMENT
 import io.nekohasekai.sagernet.outbound.common.XRAY_MUX_MAX_COUNT
 import io.nekohasekai.sagernet.outbound.common.xrayXudpProxyUDP443Modes
 import io.nekohasekai.sagernet.outbound.config.ExitThrough
 import io.nekohasekai.sagernet.outbound.link.Hosts
+import io.nekohasekai.sagernet.route.RouteDns
 import kotlin.properties.ReadWriteProperty
 import kotlin.reflect.KProperty
 
@@ -119,12 +123,16 @@ object SettingsRegistry {
     @JvmField
     val FRAGMENT_IMPLEMENTATIONS = listOf("built-in", "custom")
 
+    /** The sing-box tls.fragment methods, "" being off. */
+    @JvmField
+    val FRAGMENT_METHODS = listOf("") + TLS_FRAGMENT_METHODS
+
     /** TLS.h:9. */
     @JvmField
     val TLS_SPOOF_METHODS = listOf("", "wrong-sequence", "wrong-checksum", "wrong-ack", "wrong-md5", "wrong-timestamp")
 
     @JvmField
-    val DNS_FINAL_OUTS = listOf("remote", "direct")
+    val DNS_FINAL_OUTS = RouteDns.FINAL_OUTS
 
     @JvmField
     val NTP_OUTBOUNDS = listOf("direct", "proxy")
@@ -161,7 +169,7 @@ object SettingsRegistry {
 
     // ------------------------------------------------------------------------------------------------ inbound
 
-    /** Android adds the per-user offset on first use (DataStore.inboundSocksPort). */
+    /** Android adds the per-user offset while unset (DataStore.userPortDefault), as for the dns-in and API ports. */
     @JvmField val INBOUND_SOCKS_PORT = int("inbound_socks_port", 2080, SettingValidators::isPort)
     @JvmField val INBOUND_ADDRESS = string("inbound_address", LOOPBACK_ADDRESS) { it.isNotBlank() }
     @JvmField val DISABLE_MIXED_INBOUND = bool("disable_mixed_inbound", false)
@@ -187,6 +195,8 @@ object SettingsRegistry {
         ranges.all { SettingValidators.isPrivateRange(it) }
     }
     @JvmField val ENABLE_TUN_ROUTING = bool("enable_tun_routing", false)
+    /** Android: a blocking VPN in the gaps of VPN mode (bg/KillSwitch), not the desktop's firewall guard. */
+    @JvmField val KILL_SWITCH = bool("kill_switch", false)
 
     // ------------------------------------------------------------------------------------------------ routing
 
@@ -211,7 +221,9 @@ object SettingsRegistry {
     @JvmField val REMOTE_DNS_HISTORY = stringList("remote_dns_history", emptyList())
     @JvmField val DIRECT_DNS_HISTORY = stringList("direct_dns_history", emptyList())
     @JvmField val CORE_BOX_UNDERLYING_DNS = string("core_box_underlying_dns", "")
-    @JvmField val DNS_FINAL_OUT = oneOf("dns_final_out", "remote", DNS_FINAL_OUTS)
+    @JvmField val DNS_FINAL_OUT = oneOf("dns_final_out", RouteDns.FINAL_AUTO, DNS_FINAL_OUTS)
+    /** Its row marks a "remote" as chosen, not left over from when that was the default ([DataStore.migrateSettings]). */
+    @JvmField val DNS_FINAL_OUT_AUTO_KNOWN = bool("dns_final_out_auto_known", true)
     @JvmField val ENABLE_DNS_ROUTING = bool("enable_dns_routing", true)
     /** Decision D4. */
     @JvmField val FAKEDNS = bool("fakedns", false)
@@ -251,7 +263,8 @@ object SettingsRegistry {
     @JvmField val XRAY_MUX_XUDP_CONCURRENCY = int("xray_mux_xudp_concurrency", 16) { it in -1..XRAY_MUX_MAX_COUNT }
     @JvmField val XRAY_MUX_XUDP_PROXY_UDP443 = oneOf("xray_mux_xudp_proxy_udp443", "reject", xrayXudpProxyUDP443Modes)
     @JvmField val XRAY_MUX_DEFAULT_ON = bool("xray_mux_default_on", false)
-    @JvmField val FRAGMENT_DEFAULT_ON = bool("fragment_default_on", false)
+    /** What a profile's Keep default resolves to. */
+    @JvmField val FRAGMENT_DEFAULT_METHOD = oneOf("fragment_default_method", "", FRAGMENT_METHODS)
     @JvmField val FRAGMENT_IMPLEMENTATION = oneOf("fragment_implementation", "built-in", FRAGMENT_IMPLEMENTATIONS)
     @JvmField val FRAGMENT_SIZE = string("fragment_size", "10-100", SettingValidators::isRangeOrEmpty)
     @JvmField val FRAGMENT_SLEEP = string("fragment_sleep", "2-5", SettingValidators::isRangeOrEmpty)
@@ -287,6 +300,13 @@ object SettingsRegistry {
     @JvmField val SIMPLE_DL_URL = string("simple_dl_url", "http://cachefly.cachefly.net/5mb.test") {
         SpeedTestSettings.isValidHttpUrl(it)
     }
+    /** The compound test's steps as last started (dialog_compound_test.cpp). */
+    @JvmField val COMPOUND_TEST_URL = bool("compound_test_url", true)
+    @JvmField val COMPOUND_TEST_REMOVE_UNAVAILABLE = bool("compound_test_remove_unavailable", false)
+    @JvmField val COMPOUND_TEST_SERVICES = bool("compound_test_services", false)
+    @JvmField val COMPOUND_TEST_SPEED = bool("compound_test_speed", true)
+    /** The Service Check ids a profile must reach to pass the compound test's service step. */
+    @JvmField val COMPOUND_TEST_SERVICE_IDS = stringList("compound_test_service_ids", emptyList())
 
     /** simple_dl_url's former default, which [DataStore.migrateSettings] moves to the current one once. */
     const val OLD_SIMPLE_DL_URL = "http://cachefly.cachefly.net/1mb.test"
@@ -362,9 +382,8 @@ object SettingsRegistry {
     /** Registration API hosts tried in order; empty = api.cloudflareclient.com. */
     @JvmField val WARP_API_HOSTS = stringList("warp_api_hosts", emptyList())
     /** Registration ClientHello shaping; the core skips it when registration goes through the mixed inbound. */
-    @JvmField val WARP_API_TLS_FRAGMENT = bool("warp_api_tls_fragment", false)
-    @JvmField val WARP_API_TLS_RECORD_FRAGMENT = bool("warp_api_tls_record_fragment", false)
-    /** Empty = 500ms. */
+    @JvmField val WARP_API_TLS_FRAGMENT_METHOD = oneOf("warp_api_tls_fragment_method", "", FRAGMENT_METHODS)
+    /** Segment only; empty = 500ms. */
     @JvmField val WARP_API_TLS_FRAGMENT_FALLBACK_DELAY =
         string("warp_api_tls_fragment_fallback_delay", "", SettingValidators::isDurationOrEmpty)
     /** Find WARP endpoint: the node filter's text, e.g. "!DME" (NodeFilter.parse). */
@@ -388,20 +407,48 @@ object SettingsRegistry {
     /** The window index traffic_graph_seconds replaced (0..3 of [TRAFFIC_GRAPH_WINDOWS]); converted once, then deleted. */
     const val LEGACY_TRAFFIC_GRAPH_RANGE = "traffic_graph_range"
 
+    /** The switches the fragment methods replaced; converted once ([migratedFragmentMethods]), then deleted. */
+    private const val LEGACY_FRAGMENT_DEFAULT_ON = "fragment_default_on"
+    private const val LEGACY_WARP_API_TLS_FRAGMENT = "warp_api_tls_fragment"
+    private const val LEGACY_WARP_API_TLS_RECORD_FRAGMENT = "warp_api_tls_record_fragment"
+
+    /**
+     * SettingsRepo::load: the fragment methods to store, given the rows in [read] (a key's stored text), where only the
+     * old switches are stored; the core refuses segment and record together, so segment wins.
+     */
+    @JvmStatic
+    fun migratedFragmentMethods(read: (String) -> String?): Map<Setting<String>, String> {
+        fun on(key: String): Boolean = read(key)?.let { SettingsStore.decodeBoolean(it) } == true
+        val methods = LinkedHashMap<Setting<String>, String>()
+        if (read(FRAGMENT_DEFAULT_METHOD.key) == null && on(LEGACY_FRAGMENT_DEFAULT_ON)) {
+            methods[FRAGMENT_DEFAULT_METHOD] = TLS_FRAGMENT_SEGMENT
+        }
+        if (read(WARP_API_TLS_FRAGMENT_METHOD.key) == null) {
+            if (on(LEGACY_WARP_API_TLS_FRAGMENT)) methods[WARP_API_TLS_FRAGMENT_METHOD] = TLS_FRAGMENT_SEGMENT
+            else if (on(LEGACY_WARP_API_TLS_RECORD_FRAGMENT)) methods[WARP_API_TLS_FRAGMENT_METHOD] = TLS_FRAGMENT_RECORD
+        }
+        return methods
+    }
+
     /** Deleted on load and on restore (SettingsRepo::load): settings this version no longer has. */
     @JvmField
-    val RETIRED_KEYS = listOf("disable_traffic_stats", "traffic_graph_markers", LEGACY_TRAFFIC_GRAPH_RANGE)
+    val RETIRED_KEYS = listOf(
+        "disable_traffic_stats", "traffic_graph_markers", LEGACY_TRAFFIC_GRAPH_RANGE, LEGACY_FRAGMENT_DEFAULT_ON,
+        LEGACY_WARP_API_TLS_FRAGMENT, LEGACY_WARP_API_TLS_RECORD_FRAGMENT,
+    )
     /** Sign-encoded port: at most 0 is off. */
     @JvmField val CORE_BOX_CLASH_API = int("core_box_clash_api", -9090) { it in -65535..65535 }
     @JvmField val CORE_BOX_CLASH_LISTEN_ADDR = string("core_box_clash_listen_addr", LOOPBACK_ADDRESS) { it.isNotBlank() }
     @JvmField val CORE_BOX_CLASH_API_SECRET = string("core_box_clash_api_secret", "")
     /**
      * The sing-box API / dashboard port, sign-encoded like core_box_clash_api (at most 0 is off). Android serves the
-     * dashboard by default, where it stands in for the desktop's stats panels (desktop -9091).
+     * dashboard by default, where it stands in for the desktop's stats panels (desktop -9091), with the per-user
+     * offset while unset (DataStore.userPortDefault).
      */
     @JvmField val CORE_BOX_API_PORT = int("core_box_api_port", 9091) { it in -65535..65535 }
     /** Generated on first use when empty (SettingsRepo.cpp:15-19). */
     @JvmField val CORE_BOX_API_SECRET = string("core_box_api_secret", "")
+    /** Android adds the per-user offset while unset (DataStore.userPortDefault). */
     @JvmField val CORE_DNS_IN_PORT = int("core_dns_in_port", 5533, SettingValidators::isPort)
     /** 0 XHTTP only, 1 XHTTP and Reality, 2 all VLESS (Const.hpp:70-75). */
     @JvmField val XRAY_VLESS_PREFERENCE = int("xray_vless_preference", 1) { it in 0..2 }
@@ -432,6 +479,8 @@ object SettingsRegistry {
         Key.UPDATE_CHECK_AUTO, Key.UPDATE_SKIPPED_VERSION_CODE, Key.RESUME_AFTER_UPDATE, Key.BATTERY_PROMPT_SHOWN,
         Key.LOG_EXPORT_REDACT, Key.HWID_FALLBACK, Key.WIFI_PERMISSION_ASKED, Key.SERVICE_ERROR,
         Key.SERVICE_ERROR_DNS, Key.SERVICE_ERROR_GEO, Key.SERVICE_ERROR_RULE_SETS, Key.START_WITHOUT_RULE_SETS,
+        Key.ROOT_HIDE_INTERFACE, Key.ROOT_INTERFACE_NAME, Key.ROOT_PORT_LOCK, Key.ROOT_DNS_ALL_APPS, Key.ROOT_OTHER_USERS,
+        Key.ROOT_TETHER, Key.ROOT_HOTSPOT_ONLY, Key.ROOT_VPN_REDIRECT, Key.ROOT_TPROXY, Key.ROOT_HIDE_VPN_SERVICE,
     )
 
     /**
@@ -462,7 +511,7 @@ object SettingsRegistry {
         DISABLE_MIXED_INBOUND.key, INBOUND_ADDRESS.key, INBOUND_SOCKS_PORT.key, RANDOM_INBOUND_PORT.key,
         CUSTOM_INBOUND.key, INBOUND_AUTH.key, INBOUND_USER.key, INBOUND_PASS.key,
         ENABLE_TUN_ROUTING.key, VPN_MTU.key, DISABLE_PRIVATE_RANGE_BYPASS.key, VPN_PRIVATE_RANGES.key, VPN_IPV6.key,
-        VPN_TUN_IPV4_CIDR.key, VPN_TUN_IPV6_CIDR.key,
+        VPN_TUN_IPV4_CIDR.key, VPN_TUN_IPV6_CIDR.key, KILL_SWITCH.key,
         ENABLE_NTP.key, NTP_SERVER_ADDRESS.key, NTP_SERVER_PORT.key, NTP_INTERVAL.key, NTP_OUTBOUND.key,
         CORE_BOX_CLASH_API.key, CORE_BOX_CLASH_LISTEN_ADDR.key, CORE_BOX_CLASH_API_SECRET.key, CORE_BOX_API_SECRET.key,
         CORE_BOX_UNDERLYING_DNS.key, CORE_DNS_IN_PORT.key,
@@ -485,16 +534,18 @@ object SettingsRegistry {
     @JvmStatic
     fun listenerPort(listener: Listener, read: (String) -> String? = DataStore.configurationStore::getRaw): Int? {
         fun <T> value(setting: Setting<T>): T = read(setting.key)?.let(setting::decode) ?: setting.default
+        fun userPort(setting: IntSetting): Int =
+            read(setting.key)?.let(setting::decode) ?: DataStore.userPortDefault(setting)
         return when (listener) {
             Listener.MIXED -> {
                 // disable_mixed_inbound only applies in VPN mode (DataStore.mixedInboundDisabled).
                 val vpn = (read(Key.SERVICE_MODE) ?: Key.MODE_VPN) == Key.MODE_VPN
                 if (value(DISABLE_MIXED_INBOUND) && vpn || value(RANDOM_INBOUND_PORT)) null
-                else read(INBOUND_SOCKS_PORT.key)?.let(INBOUND_SOCKS_PORT::decode) ?: DataStore.inboundSocksPort
+                else userPort(INBOUND_SOCKS_PORT)
             }
-            Listener.DNS_IN -> value(CORE_DNS_IN_PORT).takeIf { it > 0 }
+            Listener.DNS_IN -> userPort(CORE_DNS_IN_PORT).takeIf { it > 0 }
             Listener.CLASH_API -> value(CORE_BOX_CLASH_API).takeIf { it > 0 }
-            Listener.BOX_API -> value(CORE_BOX_API_PORT).takeIf { it > 0 }
+            Listener.BOX_API -> userPort(CORE_BOX_API_PORT).takeIf { it > 0 }
         }
     }
 

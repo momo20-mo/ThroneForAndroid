@@ -1,8 +1,11 @@
 package io.nekohasekai.sagernet.validation
 
 import io.nekohasekai.sagernet.R
+import io.nekohasekai.sagernet.outbound.QtStrings
 import io.nekohasekai.sagernet.outbound.json.JsonArray
 import io.nekohasekai.sagernet.outbound.json.JsonNull
+import io.nekohasekai.sagernet.outbound.json.JsonObject
+import io.nekohasekai.sagernet.outbound.json.JsonValues
 import io.nekohasekai.sagernet.outbound.link.LinkQuery
 
 /**
@@ -96,20 +99,24 @@ private val LEGACY_COMBO_TEXT = mapOf(
 
 /** LegacyComboValue (utils.cpp): older builds stored translated menu text; maps it back to one of [identifiers], else the trimmed value. */
 fun legacyComboValue(value: String, identifiers: List<String>): String {
-    val folded = value.trim().lowercase()
+    val folded = QtStrings.trimmed(value).lowercase()
     for (candidate in listOf(LEGACY_COMBO_TEXT[folded] ?: folded, folded.replace(' ', '_'), folded.replace(" ", ""))) {
         if (candidate in identifiers) return candidate
     }
-    return value.trim()
+    return QtStrings.trimmed(value)
 }
 
 /** ReadQueryInt (utils.cpp): the item as a whole number in [min, max], else [current] (reported when present but unusable). */
 fun readQueryInt(query: LinkQuery, key: String, current: Int, min: Int = 0, max: Int = Int.MAX_VALUE): Int {
     if (!query.has(key)) return current
-    val text = query.value(key).trim()
+    val text = QtStrings.trimmed(query.valueFully(key))
     if (!acceptOptional(key, Validation.int(text, min.toLong(), max.toLong()), text)) return current
     return Validation.toInt(text)?.toInt() ?: current
 }
+
+/** OutboundReferenceTag (utils.cpp): the tag of a sing-box outbound reference, a string or an object with a tag and parameters. */
+fun outboundReferenceTag(value: Any?): String =
+    if (value is JsonObject) value.string("tag") else JsonValues.toStringValue(value)
 
 /** JsonStringList (utils.cpp): sing-box Listable values, one string or an array of strings; other JSON types are reported and skipped. */
 fun jsonStringList(value: Any?, field: String): MutableList<String> {

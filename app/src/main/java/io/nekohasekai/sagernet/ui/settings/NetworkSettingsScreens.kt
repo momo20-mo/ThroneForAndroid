@@ -2,6 +2,7 @@ package io.nekohasekai.sagernet.ui.settings
 
 import android.content.Intent
 import android.os.Build
+import android.os.Bundle
 import android.widget.Toast
 import androidx.preference.EditTextPreference
 import androidx.preference.Preference
@@ -16,9 +17,10 @@ import io.nekohasekai.sagernet.database.SettingsRegistry
 import io.nekohasekai.sagernet.database.preference.EditTextPreferenceModifiers
 import io.nekohasekai.sagernet.group.RemoteRouteUpdater
 import io.nekohasekai.sagernet.ktx.needReload
+import io.nekohasekai.sagernet.outbound.config.GeneratorSettings
 import io.nekohasekai.sagernet.ui.AppManagerActivity
 import io.nekohasekai.sagernet.ui.GroupSettingsActivity
-import io.nekohasekai.sagernet.ui.MainActivity
+import io.nekohasekai.sagernet.ui.iplist.IpListsActivity
 import io.nekohasekai.sagernet.ui.route.RouteQuickSwitch
 import io.nekohasekai.sagernet.validation.Empty
 import io.nekohasekai.sagernet.validation.Family
@@ -109,7 +111,7 @@ class InboundSettingsFragment : SettingsScreenFragment(R.xml.settings_inbound) {
             if (!disabled && refusedByPorts(disableMixed, SettingsRegistry.DISABLE_MIXED_INBOUND.key to "false")) {
                 return@setOnPreferenceChangeListener false
             }
-            if (disabled && DataStore.serviceMode == Key.MODE_PROXY) {
+            if (disabled && DataStore.serviceMode != Key.MODE_VPN) {
                 Toast.makeText(
                     requireContext(),
                     getString(R.string.disable_mixed_inbound_proxy_toast, DataStore.inboundSocksPort),
@@ -157,6 +159,21 @@ class InboundSettingsFragment : SettingsScreenFragment(R.xml.settings_inbound) {
 class TunSettingsFragment : SettingsScreenFragment(R.xml.settings_tun) {
 
     private lateinit var proxyApps: SwitchPreference
+
+    /** [appsState] when the app list was opened, null while it is not. */
+    private var appsBefore: Int? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        if (savedInstanceState?.containsKey(STATE_APPS_BEFORE) == true) {
+            appsBefore = savedInstanceState.getInt(STATE_APPS_BEFORE)
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        appsBefore?.let { outState.putInt(STATE_APPS_BEFORE, it) }
+    }
 
     override fun bind() {
         reloadOn(
@@ -206,22 +223,42 @@ class TunSettingsFragment : SettingsScreenFragment(R.xml.settings_tun) {
         }
 
         proxyApps = pref(Key.PROXY_APPS)
-        // Only switching it on opens the app list: that screen turns per-app proxy on, so it could never go off here.
+        proxyApps.setOnPreferenceClickListener {
+            openAppList()
+            true
+        }
+        // Without a list the mode changes nothing, so switching it on opens the list.
         proxyApps.setOnPreferenceChangeListener { _, newValue ->
-            if (newValue as Boolean) {
-                DataStore.dirty = true
-                startActivity(Intent(activity, AppManagerActivity::class.java))
+            when {
+                GeneratorSettings.splitLines(DataStore.individual).isNotEmpty() -> needReload()
+                newValue as Boolean -> openAppList()
             }
             true
         }
     }
 
+    private fun openAppList() {
+        appsBefore = appsState()
+        startActivity(Intent(requireContext(), AppManagerActivity::class.java))
+    }
+
+    /** What per-app mode does to the tunnel; 0 while it is off or its list is empty. */
+    private fun appsState(): Int {
+        if (!DataStore.proxyApps) return 0
+        val packages = GeneratorSettings.splitLines(DataStore.individual).toSet()
+        return if (packages.isEmpty()) 0 else (DataStore.bypass to packages).hashCode()
+    }
+
     override fun onResume() {
         super.onResume()
         if (::proxyApps.isInitialized) proxyApps.isChecked = DataStore.proxyApps
+        val before = appsBefore ?: return
+        appsBefore = null
+        if (before != appsState()) needReload()
     }
 
     private companion object {
+        const val STATE_APPS_BEFORE = "apps_before"
         const val MIN_MTU = 1000
         const val MAX_MTU = 10000
         const val MIN_IPV6_MTU = 1280
@@ -232,14 +269,14 @@ class TunSettingsFragment : SettingsScreenFragment(R.xml.settings_tun) {
 }
 
 /**
- * Routing Settings › Common (domain strategies, rule-set mirror), AdBlock and the remote route profile auto update;
- * the route profiles themselves live on the Route screen.
+ * Routing Settings › Common (domain strategies, rule-set mirror), AdBlock, the remote route profile auto update, the
+ * IP lists and Xray geo assets; the route profiles themselves live on the Routing screen.
  */
 class RoutingSettingsFragment : SettingsScreenFragment(R.xml.settings_routing) {
 
     override fun bind() {
-        pref<Preference>(KEY_ROUTE_PROFILES).setOnPreferenceClickListener {
-            (activity as? MainActivity)?.displayFragmentWithId(R.id.nav_route)
+        pref<Preference>(KEY_IP_LISTS).setOnPreferenceClickListener {
+            startActivity(Intent(requireContext(), IpListsActivity::class.java))
             true
         }
         pref<Preference>(KEY_CURRENT_ROUTE).setOnPreferenceClickListener {
@@ -295,7 +332,7 @@ class RoutingSettingsFragment : SettingsScreenFragment(R.xml.settings_routing) {
     private companion object {
         const val KEY_AUTO_UPDATE = "routeAutoUpdateEnabled"
         const val KEY_AUTO_UPDATE_INTERVAL = "routeAutoUpdateInterval"
-        const val KEY_ROUTE_PROFILES = "routeProfiles"
+        const val KEY_IP_LISTS = "routeIpLists"
         const val KEY_CURRENT_ROUTE = "currentRouteProfile"
     }
 }

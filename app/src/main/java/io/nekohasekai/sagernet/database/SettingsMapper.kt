@@ -6,6 +6,7 @@ import io.nekohasekai.sagernet.outbound.BuildContext
 import io.nekohasekai.sagernet.outbound.Outbound
 import io.nekohasekai.sagernet.outbound.OutboundChecks
 import io.nekohasekai.sagernet.outbound.OutboundFactory
+import io.nekohasekai.sagernet.outbound.common.upgradeXrayConfig
 import io.nekohasekai.sagernet.outbound.config.GeneratorSettings
 import io.nekohasekai.sagernet.outbound.config.MemberCheck
 import io.nekohasekai.sagernet.outbound.config.RoutingInput
@@ -27,7 +28,7 @@ import java.util.concurrent.Executors
  * routing input. The UI process (config export) and the :bg process (running instances, URL / speed tests) map them
  * identically, except that only :bg, where the core is loaded, lets the core check auto-selector members.
  * Every desktop key maps onto the field that names it; the Android-only inputs are the service mode, the per-app
- * lists and the system HTTP proxy switch and bypass list.
+ * lists, the system HTTP proxy switch and bypass list and the root options (hidden interface, TPROXY, VPN + root).
  */
 object SettingsMapper {
 
@@ -56,6 +57,7 @@ object SettingsMapper {
     /** The DNS fields come from [dns], the routing profile's own DNS (RouteDns::Current), when given. */
     fun generatorSettings(dns: RouteDns? = null): GeneratorSettings {
         val mixedEnabled = !DataStore.mixedInboundDisabled
+        val rootMode = DataStore.rootMode
         val clashApi = DataStore.coreBoxClashApi
         val routeDns = dns ?: RouteDnsSettings.global()
         return GeneratorSettings(
@@ -74,7 +76,11 @@ object SettingsMapper {
             mixedUsername = DataStore.inboundUser,
             mixedPassword = DataStore.inboundPass,
             customInboundJson = DataStore.customInbound,
-            vpnMode = DataStore.serviceMode == Key.MODE_VPN,
+            vpnMode = DataStore.serviceMode == Key.MODE_VPN || rootMode,
+            rootMode = rootMode,
+            rootHideInterface = DataStore.rootHideInterface,
+            rootTproxy = DataStore.rootTproxy,
+            rootVpnRedirect = DataStore.rootVpnRedirect,
             tunMtu = DataStore.vpnMtu,
             // strict_route is fixed on Android (decision D7).
             tunStrictRoute = true,
@@ -113,6 +119,7 @@ object SettingsMapper {
             adblockEnable = DataStore.adblockEnable,
             enableDnsRouting = routeDns.enableDnsRouting,
             enableTunRouting = DataStore.enableTunRouting,
+            killSwitch = DataStore.killSwitch,
             trafficStats = DataStore.enableStats,
             apiPort = DataStore.coreBoxApiPort,
             apiSecret = DataStore.coreBoxApiSecret,
@@ -158,7 +165,7 @@ object SettingsMapper {
         muxBrutalUpMbps = DataStore.muxBrutalUpMbps,
         muxBrutalDownMbps = DataStore.muxBrutalDownMbps,
         fragmentImplementation = DataStore.fragmentImplementation,
-        fragmentDefaultOn = DataStore.fragmentDefaultOn,
+        fragmentDefaultMethod = DataStore.fragmentDefaultMethod,
         fragmentSize = DataStore.fragmentSize.ifBlank { SettingsRegistry.FRAGMENT_SIZE.default },
         fragmentSleep = DataStore.fragmentSleep.ifBlank { SettingsRegistry.FRAGMENT_SLEEP.default },
         tlsTricksDefaultOn = DataStore.tlsTricksDefaultOn,
@@ -196,8 +203,14 @@ object SettingsMapper {
 
         private fun load(gid: Long): SelectorGroup? {
             val group = (if (gid > 0) SagerDatabase.groupDao.getById(gid) else null) ?: return null
-            val members = SagerDatabase.proxyDao.getByGroup(gid).map {
-                SelectorMember(it.id, it.outbound, it.latency, it.latencyAt, it.testCountry.orEmpty())
+            val rows = SagerDatabase.proxyDao.getByGroup(gid).associateBy { it.id }
+            // Group::DisplayedProfiles (AutoSelectorPlan.cpp): the pins, then the kept sort or the custom order.
+            val ids = rows.keys.toList()
+            val arrangement = if (group.keepsSorted()) ids else ProfileManager.orderedMembers(group.customOrder, ids)
+            val pins = group.pinned.filterTo(LinkedHashSet()) { it in rows }
+            val members = (pins.toList() + arrangement.filter { it !in pins }).map { id ->
+                val row = rows.getValue(id)
+                SelectorMember(row.id, row.outbound, row.latency, row.latencyAt, row.testCountry.orEmpty())
             }
             val landing = group.landingProxyId.takeIf { it > 0 } ?: -1L
             val front = group.frontProxyId.takeIf { it > 0 } ?: -1L
@@ -231,6 +244,7 @@ object SettingsMapper {
                 outbound.isXrayFullConfig() -> {
                     val config = (outbound as Custom).configObject()
                     config.remove("inbounds")
+                    upgradeXrayConfig(config)
                     try {
                         Mobile.checkXrayConfig(config.toCompact())
                         null

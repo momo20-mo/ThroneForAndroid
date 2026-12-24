@@ -3,15 +3,19 @@ package io.nekohasekai.sagernet.ui
 import android.annotation.SuppressLint
 import android.content.res.ColorStateList
 import android.content.res.Configuration
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
 import android.os.Build
 import android.os.Bundle
 import android.text.Editable
+import android.text.Layout
 import android.text.SpannableStringBuilder
 import android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
 import android.text.TextUtils
 import android.text.style.BackgroundColorSpan
 import android.text.style.ForegroundColorSpan
+import android.text.style.LeadingMarginSpan
 import android.util.Log
 import android.util.TypedValue
 import android.view.KeyEvent
@@ -53,6 +57,7 @@ import java.io.FileNotFoundException
 import java.io.IOException
 import java.io.RandomAccessFile
 import java.util.regex.PatternSyntaxException
+import kotlin.math.roundToInt
 
 /**
  * The desktop's log browser (mainwindow_log.cpp): a live tail of core.log, coloured by [LogHighlighter], with a filter
@@ -75,6 +80,9 @@ class LogcatFragment : ToolbarFragment(R.layout.layout_logcat),
 
         /** Highlighted hits per line, so a broad filter ('.') over a long line does not add tens of thousands of spans. */
         private const val MAX_LINE_HITS = 256
+
+        /** A wrapped log line's continuation rows start this far in. */
+        private const val WRAP_INDENT = "    "
 
         private const val POLL_MS = 500L
         private const val SEARCH_DEBOUNCE_MS = 150L
@@ -358,6 +366,7 @@ class LogcatFragment : ToolbarFragment(R.layout.layout_logcat),
         val start = out.length
         out.append(text)
         highlighter.paint(out, start, text)
+        out.setSpan(HangingIndent(wrapIndent()), start, out.length, SPAN_EXCLUSIVE_EXCLUSIVE)
         val pattern = search ?: return
         // Last, so search hits paint over the syntax colours. One Matcher per line: findAll makes one per hit, and each
         // copies the whole line.
@@ -372,6 +381,8 @@ class LogcatFragment : ToolbarFragment(R.layout.layout_logcat),
             hits++
         }
     }
+
+    private fun wrapIndent(): Int = binding.textview.paint.measureText(WRAP_INDENT).roundToInt()
 
     private fun scrollRange(): Int {
         val scroll = binding.scroolview
@@ -464,6 +475,10 @@ class LogcatFragment : ToolbarFragment(R.layout.layout_logcat),
         } else {
             binding.textview.setTextSize(TypedValue.COMPLEX_UNIT_PX, defaultTextSize)
         }
+        // Lines already shown take the new font's indent before the size change relayouts them.
+        val document = binding.textview.editableText ?: return
+        val indent = wrapIndent()
+        for (span in document.getSpans(0, document.length, HangingIndent::class.java)) span.indent = indent
     }
 
     /** The desktop's "Log Browser Font Size"; Android has a single monospace family, so there is no family picker. */
@@ -546,6 +561,16 @@ class LogcatFragment : ToolbarFragment(R.layout.layout_logcat),
         return true
     }
 
+}
+
+/** No margin on a log line's first row, [indent] on its wrapped rows. */
+private class HangingIndent(var indent: Int) : LeadingMarginSpan {
+    override fun getLeadingMargin(first: Boolean): Int = if (first) 0 else indent
+
+    override fun drawLeadingMargin(
+        c: Canvas, p: Paint, x: Int, dir: Int, top: Int, baseline: Int, bottom: Int, text: CharSequence, start: Int,
+        end: Int, first: Boolean, layout: Layout?,
+    ) = Unit
 }
 
 /**

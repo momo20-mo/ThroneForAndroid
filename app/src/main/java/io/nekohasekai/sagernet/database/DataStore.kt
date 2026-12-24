@@ -82,6 +82,18 @@ object DataStore : OnPreferenceDataStoreChangeListener {
     var amoledTheme by configurationStore.boolean(Key.AMOLED_THEME)
     var appLanguage by configurationStore.string(Key.APP_LANGUAGE) { "" }
     var serviceMode by configurationStore.string(Key.SERVICE_MODE) { Key.MODE_VPN }
+    val rootMode: Boolean get() = serviceMode == Key.MODE_ROOT
+
+    var rootHideInterface by configurationStore.boolean(Key.ROOT_HIDE_INTERFACE) { true }
+    var rootInterfaceName by configurationStore.string(Key.ROOT_INTERFACE_NAME) { "ifb9" }
+    var rootPortLock by configurationStore.boolean(Key.ROOT_PORT_LOCK) { true }
+    var rootDnsAllApps by configurationStore.boolean(Key.ROOT_DNS_ALL_APPS) { true }
+    var rootOtherUsers by configurationStore.boolean(Key.ROOT_OTHER_USERS)
+    var rootTether by configurationStore.boolean(Key.ROOT_TETHER) { true }
+    var rootHotspotOnly by configurationStore.boolean(Key.ROOT_HOTSPOT_ONLY)
+    var rootVpnRedirect by configurationStore.boolean(Key.ROOT_VPN_REDIRECT)
+    var rootTproxy by configurationStore.boolean(Key.ROOT_TPROXY)
+    var rootHideVpnService by configurationStore.boolean(Key.ROOT_HIDE_VPN_SERVICE)
 
     var showGroupInNotification by configurationStore.boolean(Key.SHOW_GROUP_IN_NOTIFICATION)
     var showDirectSpeed by configurationStore.boolean(Key.SHOW_DIRECT_SPEED) { true }
@@ -152,11 +164,19 @@ object DataStore : OnPreferenceDataStoreChangeListener {
     // hopefully hashCode = mHandle doesn't change, currently this is true from KitKat to Nougat
     private val userIndex by lazy { Binder.getCallingUserHandle().hashCode() }
 
+    /**
+     * The default of a local listener's port: [setting]'s plus the Android user index, as Android users and work
+     * profiles share one network stack.
+     */
+    fun userPortDefault(setting: SettingsRegistry.IntSetting): Int = setting.default + userIndex
+
+    /** [setting]'s stored port; a missing row means [userPortDefault]. */
+    private fun userPort(setting: SettingsRegistry.IntSetting): Int =
+        configurationStore.getRaw(setting.key)?.let(setting::decode) ?: userPortDefault(setting)
+
     /** inbound_socks_port; a missing row means 2080 plus the Android user index. */
     var inboundSocksPort: Int
-        get() = configurationStore.getRaw(SettingsRegistry.INBOUND_SOCKS_PORT.key)
-            ?.let(SettingsRegistry.INBOUND_SOCKS_PORT::decode)
-            ?: (SettingsRegistry.INBOUND_SOCKS_PORT.default + userIndex)
+        get() = userPort(SettingsRegistry.INBOUND_SOCKS_PORT)
         set(value) = SettingsRegistry.INBOUND_SOCKS_PORT.write(configurationStore, value)
 
     var inboundAddress by SettingsRegistry.INBOUND_ADDRESS
@@ -167,7 +187,7 @@ object DataStore : OnPreferenceDataStoreChangeListener {
     var inboundPass by SettingsRegistry.INBOUND_PASS
     var customInbound by SettingsRegistry.CUSTOM_INBOUND
 
-    /** disable_mixed_inbound only applies in VPN mode: the proxy-only service mode needs the mixed inbound. */
+    /** disable_mixed_inbound only applies in VPN mode: the proxy-only and Root service modes need the mixed inbound. */
     val mixedInboundDisabled: Boolean
         get() = disableMixedInbound && serviceMode == Key.MODE_VPN
 
@@ -175,9 +195,10 @@ object DataStore : OnPreferenceDataStoreChangeListener {
     val allowLanAccess: Boolean
         get() = !SettingsRegistry.isLoopbackAddress(inboundAddress)
 
+    /** Stores the per-user ports the inbound screen's preferences read by key, which would show the plain default. */
     fun initGlobal() {
-        if (!configurationStore.contains(SettingsRegistry.INBOUND_SOCKS_PORT.key)) {
-            inboundSocksPort = inboundSocksPort
+        for (setting in listOf(SettingsRegistry.INBOUND_SOCKS_PORT, SettingsRegistry.CORE_DNS_IN_PORT)) {
+            if (!configurationStore.contains(setting.key)) setting.write(configurationStore, userPort(setting))
         }
     }
 
@@ -189,6 +210,7 @@ object DataStore : OnPreferenceDataStoreChangeListener {
     var disablePrivateRangeBypass by SettingsRegistry.DISABLE_PRIVATE_RANGE_BYPASS
     var vpnPrivateRanges by SettingsRegistry.VPN_PRIVATE_RANGES
     var enableTunRouting by SettingsRegistry.ENABLE_TUN_ROUTING
+    var killSwitch by SettingsRegistry.KILL_SWITCH
 
     // routing
     var currentRouteId by SettingsRegistry.CURRENT_ROUTE_ID
@@ -242,7 +264,7 @@ object DataStore : OnPreferenceDataStoreChangeListener {
     var xrayMuxXudpConcurrency by SettingsRegistry.XRAY_MUX_XUDP_CONCURRENCY
     var xrayMuxXudpProxyUdp443 by SettingsRegistry.XRAY_MUX_XUDP_PROXY_UDP443
     var xrayMuxDefaultOn by SettingsRegistry.XRAY_MUX_DEFAULT_ON
-    var fragmentDefaultOn by SettingsRegistry.FRAGMENT_DEFAULT_ON
+    var fragmentDefaultMethod by SettingsRegistry.FRAGMENT_DEFAULT_METHOD
     var fragmentImplementation by SettingsRegistry.FRAGMENT_IMPLEMENTATION
     var fragmentSize by SettingsRegistry.FRAGMENT_SIZE
     var fragmentSleep by SettingsRegistry.FRAGMENT_SLEEP
@@ -316,8 +338,10 @@ object DataStore : OnPreferenceDataStoreChangeListener {
 
     /**
      * DatabaseManager::applyMigrations and SettingsRepo::load on the rows of [db]: simple_dl_url's old default moves to
-     * 5mb once ([MarkerEntity.SIMPLE_DL_URL_5MB]), the old graph window index becomes traffic_graph_seconds and the
-     * retired rows go. Runs as SagerDatabase.instance opens (so on raw SQL, never through the store) and after a restore.
+     * 5mb once ([MarkerEntity.SIMPLE_DL_URL_5MB]), a url_test_timeout_ms under 5000 rises to it once
+     * ([MarkerEntity.URL_TEST_TIMEOUT_5S]), a "remote" dns_final_out from when that was the default becomes "auto" once,
+     * the old graph window index becomes traffic_graph_seconds, the old fragment switches become methods and the retired
+     * rows go. Runs as SagerDatabase.instance opens (so on raw SQL, never through the store) and after a restore.
      */
     fun migrateSettings(db: SupportSQLiteDatabase) {
         fun read(key: String): String? =
@@ -328,15 +352,30 @@ object DataStore : OnPreferenceDataStoreChangeListener {
         fun write(key: String, value: String) =
             db.execSQL("INSERT OR REPLACE INTO `settings` (`key`, `value`) VALUES (?, ?)", arrayOf<Any?>(key, value))
 
+        fun marked(marker: String): Boolean =
+            db.query("SELECT 1 FROM `markers` WHERE `key` = ?", arrayOf<Any?>(marker)).use { it.moveToFirst() }
+
+        fun mark(marker: String) = db.execSQL("INSERT OR IGNORE INTO `markers` (`key`) VALUES (?)", arrayOf<Any?>(marker))
+
         db.beginTransaction()
         try {
-            val marked = db.query("SELECT 1 FROM `markers` WHERE `key` = ?", arrayOf<Any?>(MarkerEntity.SIMPLE_DL_URL_5MB))
-                .use { it.moveToFirst() }
-            if (!marked) {
+            if (!marked(MarkerEntity.SIMPLE_DL_URL_5MB)) {
                 // Only the old default: a URL the user chose stays.
                 val url = SettingsRegistry.SIMPLE_DL_URL
                 if (read(url.key) == SettingsRegistry.OLD_SIMPLE_DL_URL) write(url.key, url.encodedDefault)
-                db.execSQL("INSERT OR IGNORE INTO `markers` (`key`) VALUES (?)", arrayOf<Any?>(MarkerEntity.SIMPLE_DL_URL_5MB))
+                mark(MarkerEntity.SIMPLE_DL_URL_5MB)
+            }
+            if (!marked(MarkerEntity.URL_TEST_TIMEOUT_5S)) {
+                val timeout = SettingsRegistry.URL_TEST_TIMEOUT_MS
+                val saved = read(timeout.key)?.let { SettingsStore.decodeInt(it) }
+                if (saved != null && saved in 1..<timeout.default) write(timeout.key, timeout.encodedDefault)
+                mark(MarkerEntity.URL_TEST_TIMEOUT_5S)
+            }
+            val finalKnown = SettingsRegistry.DNS_FINAL_OUT_AUTO_KNOWN
+            if (read(finalKnown.key) == null) {
+                val final = SettingsRegistry.DNS_FINAL_OUT
+                if (read(final.key) == "remote") write(final.key, final.encodedDefault)
+                write(finalKnown.key, finalKnown.encodedDefault)
             }
             val seconds = SettingsRegistry.TRAFFIC_GRAPH_SECONDS
             if (read(seconds.key) == null) {
@@ -344,6 +383,7 @@ object DataStore : OnPreferenceDataStoreChangeListener {
                     ?.let { SettingsRegistry.TRAFFIC_GRAPH_WINDOWS.getOrNull(it) }
                     ?.let { write(seconds.key, seconds.encode(it)) }
             }
+            for ((setting, method) in SettingsRegistry.migratedFragmentMethods(::read)) write(setting.key, setting.encode(method))
             for (key in SettingsRegistry.RETIRED_KEYS) db.execSQL("DELETE FROM `settings` WHERE `key` = ?", arrayOf<Any?>(key))
             db.setTransactionSuccessful()
         } finally {
@@ -367,8 +407,7 @@ object DataStore : OnPreferenceDataStoreChangeListener {
     var warpMasqueSni by SettingsRegistry.WARP_MASQUE_SNI
     var warpMasqueHttpMode by SettingsRegistry.WARP_MASQUE_HTTP_MODE
     var warpApiHosts by SettingsRegistry.WARP_API_HOSTS
-    var warpApiTlsFragment by SettingsRegistry.WARP_API_TLS_FRAGMENT
-    var warpApiTlsRecordFragment by SettingsRegistry.WARP_API_TLS_RECORD_FRAGMENT
+    var warpApiTlsFragmentMethod by SettingsRegistry.WARP_API_TLS_FRAGMENT_METHOD
     var warpApiTlsFragmentFallbackDelay by SettingsRegistry.WARP_API_TLS_FRAGMENT_FALLBACK_DELAY
     var warpFinderNodeFilter by SettingsRegistry.WARP_FINDER_NODE_FILTER
 
@@ -388,8 +427,15 @@ object DataStore : OnPreferenceDataStoreChangeListener {
         }
         set(value) = SettingsRegistry.CORE_BOX_API_SECRET.write(configurationStore, value)
 
-    var coreBoxApiPort by SettingsRegistry.CORE_BOX_API_PORT
-    var coreDnsInPort by SettingsRegistry.CORE_DNS_IN_PORT
+    /** core_box_api_port; a missing row means 9091 plus the Android user index. */
+    var coreBoxApiPort: Int
+        get() = userPort(SettingsRegistry.CORE_BOX_API_PORT)
+        set(value) = SettingsRegistry.CORE_BOX_API_PORT.write(configurationStore, value)
+
+    /** core_dns_in_port; a missing row means 5533 plus the Android user index. */
+    var coreDnsInPort: Int
+        get() = userPort(SettingsRegistry.CORE_DNS_IN_PORT)
+        set(value) = SettingsRegistry.CORE_DNS_IN_PORT.write(configurationStore, value)
     var xrayVlessPreference by SettingsRegistry.XRAY_VLESS_PREFERENCE
     var xrayGeoipUrl by SettingsRegistry.XRAY_GEOIP_URL
     var xrayGeositeUrl by SettingsRegistry.XRAY_GEOSITE_URL

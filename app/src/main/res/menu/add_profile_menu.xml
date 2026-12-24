@@ -83,11 +83,20 @@
                             android:id="@+id/action_new_masque"
                             android:title="@string/action_masque" />
                         <item
+                            android:id="@+id/action_new_masque_client"
+                            android:title="@string/action_masque_client" />
+                        <item
                             android:id="@+id/action_new_openvpn"
                             android:title="@string/action_openvpn" />
                         <item
                             android:id="@+id/action_new_openconnect"
                             android:title="@string/action_openconnect" />
+                        <item
+                            android:id="@+id/action_new_ikev2"
+                            android:title="@string/action_ikev2" />
+                        <item
+                            android:id="@+id/action_new_sstp"
+                            android:title="@string/action_sstp" />
                         <item
                             android:id="@+id/action_new_dnstt"
                             android:title="@string/action_dnstt" />
@@ -143,6 +152,9 @@
                             <item
                                 android:id="@+id/action_test_service"
                                 android:title="@string/service_check" />
+                            <item
+                                android:id="@+id/action_test_compound"
+                                android:title="@string/compound_test" />
                             <item
                                 android:id="@+id/action_test_stop"
                                 android:title="@string/profiles_test_stop"

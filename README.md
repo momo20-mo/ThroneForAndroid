@@ -33,10 +33,9 @@ Throne for Android manages proxy profiles and subscriptions, routes traffic with
 2. **始终使用最新 Throne 核心构建**
    - [.github/actions/throne-core/action.yml](.github/actions/throne-core/action.yml) 在 GitHub Actions 构建时会动态解析并检出 [throneproj/Throne](https://github.com/throneproj/Throne) 默认分支的最新 commit（不固定使用 `nb4a.properties` 中的旧 commit），并将实际构建的核心 SHA 写入当次构建的 `nb4a.properties`。
 
-3. **自动化同步、发布与 CI 调整**
+3. **自动化同步与发布**
    - **每日上游同步与自动发布**：新增 [.github/workflows/sync-upstream.yml](.github/workflows/sync-upstream.yml)，每天定时检查上游最新正式 tag；若与本仓库最新正式 tag 不一致，自动将上游 tag 合并至 `main` 并触发 [.github/workflows/release.yml](.github/workflows/release.yml) 构建发布。
    - **Release 更新支持**：[.github/workflows/release.yml](.github/workflows/release.yml) 支持在目标 tag 的 Release 已存在时更新其说明和附件（保留既有 Git tag 不变）。
-   - **CI 触发调整**：[.github/workflows/ci.yml](.github/workflows/ci.yml) 将 `push.branches` 设为 `-*`，避免普通分支推送重复触发 CI。
 
 ## Installation
 
@@ -70,6 +69,8 @@ Releases from v2.0.0 on are signed with a new key, so Android refuses to install
 - MasterDNS
 - Xray VLESS (XHTTP/XDrive)
 - OpenVPN/OpenConnect
+- IKEv2
+- SSTP
 - Custom Outbound (Both Sing-box and Xray)
 - Custom Config (Both Sing-box and Xray)
 - Chaining outbounds

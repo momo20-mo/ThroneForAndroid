@@ -19,6 +19,7 @@ import io.nekohasekai.sagernet.outbound.common.Ech
 import io.nekohasekai.sagernet.outbound.common.MUX_CUSTOM
 import io.nekohasekai.sagernet.outbound.common.MuxSettings
 import io.nekohasekai.sagernet.outbound.common.QuicChecks
+import io.nekohasekai.sagernet.outbound.common.TLS_FRAGMENT_SEGMENT
 import io.nekohasekai.sagernet.outbound.common.XRAY_MUX_MAX_COUNT
 import io.nekohasekai.sagernet.outbound.common.XrayMuxSettings
 import io.nekohasekai.sagernet.outbound.common.certificatePinsFromHex
@@ -31,6 +32,7 @@ import io.nekohasekai.sagernet.validation.Validation
 import io.nekohasekai.sagernet.validation.vtr
 import moe.matsuri.nb4a.proxy.CustomRows
 import moe.matsuri.nb4a.proxy.PreferenceBindingManager
+import moe.matsuri.nb4a.proxy.Type
 import moe.matsuri.nb4a.ui.SimpleMenuPreference
 
 // Small helpers shared by the profile editors: every function tolerates a screen that omits the preference.
@@ -179,6 +181,17 @@ fun PreferenceFragmentCompat.presetTriSummary(key: String, defaultOn: Boolean) {
     }
 }
 
+/** The TLS fragment menu: "Keep default (Segment)" when the preset method is segment. */
+fun PreferenceFragmentCompat.presetFragmentSummary(key: String, preset: String) {
+    findPreference<ListPreference>(key)?.summaryProvider = Preference.SummaryProvider<ListPreference> {
+        if (it.value.orEmpty() == Type.KEEP_DEFAULT) {
+            it.context.getString(R.string.preset_keep_default, it.entries[it.findIndexOfValue(preset)])
+        } else {
+            it.entry ?: it.value
+        }
+    }
+}
+
 /** A text override: empty inherits [preset], and the core's [coreDefault] when the preset is empty too. */
 fun PreferenceFragmentCompat.presetTextSummary(key: String, preset: String, coreDefault: String? = null) {
     findPreference<EditTextPreference>(key)?.summaryProvider = Preference.SummaryProvider<EditTextPreference> {
@@ -217,6 +230,7 @@ object TlsBlock {
         pbm.text("$prefix.server_name")
         pbm.bool("$prefix.insecure")
         pbm.text("$prefix.alpn")
+        pbm.text("$prefix.handshake_timeout")
         pbm.text("$prefix.min_version")
         pbm.text("$prefix.max_version")
         pbm.text("$prefix.cipher_suites")
@@ -224,9 +238,8 @@ object TlsBlock {
         pbm.text("$prefix.certificate_path")
         pbm.text("$prefix.certificate_sha256")
         pbm.text("$prefix.certificate_public_key_sha256")
-        pbm.tri("$prefix.fragment", "$prefix.fragment_unspecified")
+        pbm.defaultableText("$prefix.fragment_method", "$prefix.fragment_unspecified", "$prefix.fragment")
         pbm.text("$prefix.fragment_fallback_delay")
-        pbm.bool("$prefix.record_fragment")
         // never emitted (D8) and not on screen, bound so imported values round-trip
         pbm.tri("$prefix.spoof_enabled", "$prefix.spoof_unspecified")
         pbm.text("$prefix.spoof")
@@ -269,7 +282,9 @@ object TlsBlock {
             security?.setChildrenVisible(enabled, setOf(enabledKey))
             camouflage?.isVisible = enabled
             ech?.isVisible = enabled
-            setVisible(enabled && fragment != "2", delayKey)
+            // the core waits it only for segment, which the custom implementation replaces (edit_advanced.cpp)
+            val method = if (fragment == Type.KEEP_DEFAULT) presets.fragmentDefaultMethod else fragment
+            setVisible(enabled && method == TLS_FRAGMENT_SEGMENT && presets.fragmentImplementation != "custom", delayKey)
         }
 
         multilineInput(
@@ -298,12 +313,12 @@ object TlsBlock {
         onSwitch("$prefix.reality.enabled") { setVisible(it, "$prefix.reality.public_key", "$prefix.reality.short_id") }
         onSwitch("$prefix.ech.enabled") { setVisible(it, "$prefix.ech.config", "$prefix.ech.config_path", "$prefix.ech.queryTarget") }
 
-        presetTriSummary("$prefix.fragment", presets.fragmentDefaultOn)
+        presetFragmentSummary("$prefix.fragment", presets.fragmentDefaultMethod)
         presetTriSummary("$prefix.tls_tricks", presets.tlsTricksDefaultOn)
-        // the custom implementation fragments at the dialer and has no fallback delay (TLS.cpp:540-543)
-        if (presets.fragmentImplementation == "custom") {
-            findPreference<Preference>(delayKey)?.isEnabled = false
-            fixedSummary(delayKey, R.string.preset_fallback_delay_unused)
+        presetTextSummary("$prefix.handshake_timeout", "", "15s")
+        findPreference<EditTextPreference>("$prefix.handshake_timeout")?.setOnPreferenceChangeListener { row, newValue ->
+            (row as EditTextPreference).text = (newValue as String).trim()
+            false
         }
         if (presets.skipCert) findPreference<Preference>("$prefix.insecure")?.summary = getString(R.string.preset_insecure_forced)
         utlsMenu("$prefix.utls", presets.utlsFingerprint)
@@ -585,16 +600,15 @@ object TransportBlock {
             setVisible(type == "http" || type == "grpc", "$prefix.idle_timeout", "$prefix.ping_timeout")
             setVisible(type == "ws", "$prefix.max_early_data", "$prefix.early_data_header_name")
             setVisible(type == "grpc", "$prefix.service_name")
+            // QUIC handshakes ignore it (dialog_edit_profile_singbox.cpp updateTlsControlsEnabled)
+            findPreference<Preference>("tls.handshake_timeout")?.isEnabled = type != "quic"
         }
     }
 }
 
-/** The dial fields every outbound carries (`dial.*`). */
+/** The dial fields every outbound carries (`dial.*`), less the bind fields, which DialFields.build never emits. */
 object DialBlock {
     fun bind(pbm: PreferenceBindingManager, prefix: String = "dial") {
-        pbm.text("$prefix.bind_interface")
-        pbm.text("$prefix.inet4_bind_address")
-        pbm.text("$prefix.inet6_bind_address")
         pbm.text("$prefix.connect_timeout")
         pbm.bool("$prefix.tcp_fast_open")
         pbm.bool("$prefix.tcp_multi_path")
@@ -617,6 +631,7 @@ fun ValidationForm.bindProfileBlocks(outbound: Outbound) {
     if (outbound.hasTls()) {
         addAlias("tls.ech.query_server_name", "tls.ech.queryTarget")
         bind("tls.ech.queryTarget", ::echResolverRule).warning()
+        bind("tls.handshake_timeout", Validation.Rules.duration())
     }
     if (outbound.hasTransport()) {
         bind("transport.headers", ::headerLines)

@@ -57,12 +57,11 @@ class CoreService : Service() {
             tunnelType: String,
             proxy: String?,
             apiHosts: Array<String>?,
-            tlsFragment: Boolean,
-            tlsRecordFragment: Boolean,
+            tlsFragmentMethod: String?,
             tlsFragmentFallbackDelay: String?,
         ): String = WarpRegistration.register(
             tunnelType, proxy.orEmpty(), apiHosts ?: emptyArray(),
-            tlsFragment, tlsRecordFragment, tlsFragmentFallbackDelay.orEmpty(),
+            tlsFragmentMethod.orEmpty(), tlsFragmentFallbackDelay.orEmpty(),
         )
 
         override fun genQuicSignature(domain: String?): String = QuicSignature.generate(domain.orEmpty())
@@ -131,8 +130,6 @@ class CoreService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int =
         CoreForeground.onStartCommand(this, startId)
-
-    override fun onTimeout(startId: Int, fgsType: Int) = CoreForeground.onTimeout(this)
 
     override fun onDestroy() {
         CoreForeground.detach(this)

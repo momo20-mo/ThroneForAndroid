@@ -28,6 +28,7 @@ import io.nekohasekai.sagernet.SagerNet
 import io.nekohasekai.sagernet.aidl.ISagerNetService
 import io.nekohasekai.sagernet.bg.BaseService
 import io.nekohasekai.sagernet.bg.SagerConnection
+import io.nekohasekai.sagernet.bg.root.RootExtras
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.ui.MainActivity
 import io.nekohasekai.sagernet.ui.MessageStore
@@ -74,7 +75,8 @@ fun View.crossFadeFrom(other: View) {
     if (isVisible && other.isGone) return
     alpha = 0F
     visibility = View.VISIBLE
-    animate().alpha(1F).duration = shortAnimTime
+    // The animator keeps the listener of an earlier fade-out, which would hide this view again.
+    animate().setListener(null).alpha(1F).duration = shortAnimTime
     other.animate().alpha(0F).setListener(object : AnimatorListenerAdapter() {
         override fun onAnimationEnd(animation: Animator) {
             other.visibility = View.GONE
@@ -90,8 +92,8 @@ fun View.crossFadeFrom(other: View) {
 fun Fragment.snackbar(textId: Int) = snackbar(getString(textId))
 
 fun Fragment.snackbar(text: CharSequence): Snackbar {
-    // 1. the fragment's activity
-    (activity as? MainActivity)?.takeIf { it.window != null }?.let { host ->
+    // 1. the fragment's activity (MainActivity or a settings screen over it)
+    (activity as? ThemedActivity)?.takeIf { it.window != null }?.let { host ->
         try {
             return host.snackbar(text)
         } catch (e: Exception) {
@@ -123,7 +125,7 @@ fun Fragment.snackbar(text: CharSequence): Snackbar {
 
 /** [snackbar] with a Toast fallback when no host is usable; never throws. */
 fun Fragment.safeSnackbar(text: CharSequence) {
-    val host = activity as? MainActivity ?: MessageStore.getCurrentActivity() as? MainActivity
+    val host = activity as? ThemedActivity ?: MessageStore.getCurrentActivity() as? MainActivity
     if (host != null && host.window != null) {
         try {
             host.snackbar(text).show()
@@ -184,6 +186,8 @@ fun triggerFullRestart(ctx: Context) {
         SagerNet.stopService()
         delay(500)
         SagerConnection.restartingApp = true
+        // A restore may have left Root mode while the VpnService was hidden: the bind below needs it.
+        RootExtras.syncVpnServiceComponent(ctx)
         val connection = SagerConnection(SagerConnection.CONNECTION_ID_RESTART_BG)
         connection.connect(ctx, RestartCallback {
             ProcessPhoenix.triggerRebirth(ctx, Intent(ctx, MainActivity::class.java))

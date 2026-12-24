@@ -22,7 +22,7 @@ import kotlinx.coroutines.launch
         ProxyGroup::class, ProxyEntity::class, RouteProfileEntity::class, RouteRuleEntity::class,
         SettingEntry::class, MarkerEntity::class, IpListEntity::class, IpListEntryEntity::class, IpScanEntity::class,
     ],
-    version = 22,
+    version = 25,
     autoMigrations = [
         AutoMigration(from = 8, to = 9),
         AutoMigration(from = 12, to = 13),
@@ -213,6 +213,39 @@ abstract class SagerDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * 22 -> 23: groups.endpoint_json is cleared, as groups have no endpoint source (f7dfa97c). The column stays:
+         * dropping it would rebuild the table.
+         */
+        val MIGRATION_22_23: Migration = object : Migration(22, 23) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("UPDATE `groups` SET `endpoint_json` = '{}' WHERE `endpoint_json` != '{}'")
+            }
+        }
+
+        /** 23 -> 24: route_rules.resolve_route_only (sing-box 1.15 resolve `route_only`). */
+        val MIGRATION_23_24: Migration = object : Migration(23, 24) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `route_rules` ADD COLUMN `resolve_route_only` INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
+        /**
+         * 24 -> 25: route_rules.tls_fragment_method, which takes over the tls_fragment / tls_record_fragment flags
+         * (sing-box 1.15 methods), and gateway_mac_address_json (0f95ae9e).
+         */
+        val MIGRATION_24_25: Migration = object : Migration(24, 25) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `route_rules` ADD COLUMN `tls_fragment_method` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `route_rules` ADD COLUMN `gateway_mac_address_json` TEXT NOT NULL DEFAULT '[]'")
+                db.execSQL(
+                    "UPDATE `route_rules` SET `tls_fragment_method` = CASE WHEN `tls_fragment` != 0 THEN 'segment' " +
+                        "ELSE 'record' END, `tls_fragment` = 0, `tls_record_fragment` = 0 " +
+                        "WHERE `tls_fragment` != 0 OR `tls_record_fragment` != 0"
+                )
+            }
+        }
+
         /** Configs.cpp:35-39: a new database starts with an ordinary group named "Default". */
         private val callback = object : RoomDatabase.Callback() {
             override fun onCreate(db: SupportSQLiteDatabase) {
@@ -236,7 +269,8 @@ abstract class SagerDatabase : RoomDatabase() {
             Room.databaseBuilder(SagerNet.application, SagerDatabase::class.java, Key.DB_PROFILE)
                 .addMigrations(
                     MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20,
-                    MIGRATION_20_21, MIGRATION_21_22,
+                    MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24,
+                    MIGRATION_24_25,
                 )
                 .addCallback(callback)
                 // both processes use the file: WAL lets readers in either one run while the other writes

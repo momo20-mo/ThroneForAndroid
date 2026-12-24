@@ -40,6 +40,8 @@ class GeneratedConfig(
     @JvmField val routeRuleOrigins: List<RouteRuleOrigin> = emptyList(),
     /** Outbound tag -> the display name of the profile it stands for (`outboundNames`, generate.h); started configs only. */
     @JvmField val outboundNames: Map<String, String> = emptyMap(),
+    /** What the root helper captures for a started config of Root mode without an interface (TPROXY), else null. */
+    @JvmField val rootTproxy: RootTproxyCapture? = null,
 ) {
     val ok: Boolean get() = error == null
 
@@ -114,7 +116,7 @@ class ChainStepProbe(@JvmField val hop: Int, @JvmField val alone: Boolean)
 
 /**
  * ChainStepTestBuild (generate.h) of [ConfigGenerator.buildChainStepTest]: [build] is the test box of the probes,
- * [tagToProbe] its ingress tags, [vpnEndpointTags] the probes exiting through an OpenVPN / OpenConnect hop (their
+ * [tagToProbe] its ingress tags, [vpnEndpointTags] the probes exiting through an OpenVPN / OpenConnect / IKEv2 / SSTP hop (their
  * tunnel coming up is a Connect OK). [invalidHops] failed IsValid and were not probed; [error] is empty on success.
  */
 class ChainStepBuild(
