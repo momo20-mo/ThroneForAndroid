@@ -21,7 +21,7 @@ runs:
         git -C "$THRONE_DIR" checkout -q --detach FETCH_HEAD
         THRONE_CORE_SHA="$(git -C "$THRONE_DIR" rev-parse HEAD)"
         echo "Building latest Throne default-branch commit: $THRONE_CORE_SHA ($REMOTE_REF)"
-        git -C "$THRONE_DIR" apply "$GITHUB_WORKSPACE/buildScript/patches/throne-android-with-tailscale.patch"
+        bash "$GITHUB_WORKSPACE/buildScript/patches/throne-android-with-tailscale.sh" "$THRONE_DIR"
         grep -q '^THRONE_CORE_REF=' "$GITHUB_WORKSPACE/nb4a.properties" \
           || { echo "::error::THRONE_CORE_REF is missing from nb4a.properties"; exit 1; }
         sed -i "s/^THRONE_CORE_REF=.*/THRONE_CORE_REF=$THRONE_CORE_SHA/" "$GITHUB_WORKSPACE/nb4a.properties"
@@ -38,7 +38,7 @@ runs:
         path: |
           app/libs/ThroneCore.aar
           app/src/main/assets/schema/sing-box.json
-        key: throne-core-${{ env.THRONE_CORE_SHA }}-${{ env.THRONE_CORE_SCRIPT_SHA }}-${{ hashFiles('buildScript/patches/*.patch') }}-${{ hashFiles('.github/actions/throne-core/action.yml') }}
+        key: throne-core-${{ env.THRONE_CORE_SHA }}-${{ env.THRONE_CORE_SCRIPT_SHA }}-${{ hashFiles('buildScript/patches/*') }}-${{ hashFiles('.github/actions/throne-core/action.yml') }}
     - name: Install Golang
       if: steps.cache.outputs.cache-hit != 'true'
       uses: actions/setup-go@v7

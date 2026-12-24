@@ -26,7 +26,7 @@ Throne for Android manages proxy profiles and subscriptions, routes traffic with
 本分支基于上游 [throneproj/ThroneForAndroid](https://github.com/throneproj/ThroneForAndroid) 维护，主要差异如下：
 
 1. **启用 Tailscale 支持**
-   - 构建 `ThroneCore.aar` 与生成 `sing-box.json` schema 时应用 [buildScript/patches/throne-android-with-tailscale.patch](buildScript/patches/throne-android-with-tailscale.patch)，加入 `with_tailscale` Go build tag（涵盖 GitHub Actions 与 [buildScript/fdroid/prebuild.sh](buildScript/fdroid/prebuild.sh)）。
+   - 构建 `ThroneCore.aar` 与生成 `sing-box.json` schema 时应用 [buildScript/patches/throne-android-with-tailscale.sh](buildScript/patches/throne-android-with-tailscale.sh)，加入 `with_tailscale` Go build tag（涵盖 GitHub Actions 与 [buildScript/fdroid/prebuild.sh](buildScript/fdroid/prebuild.sh)）。
    - 在 [SchemaStore.kt](app/src/main/java/io/nekohasekai/sagernet/ui/json/engine/SchemaStore.kt) 中解除对 `Endpoint` 下 `tailscale` 的不支持限制。
    - 在 [Custom.kt](app/src/main/java/io/nekohasekai/sagernet/outbound/types/Custom.kt) 中为 `tailscale` 类型出站提供默认设备主机名（未填写 `hostname` 时自动回退为 `DataStore.effectiveDeviceName()`）。
 

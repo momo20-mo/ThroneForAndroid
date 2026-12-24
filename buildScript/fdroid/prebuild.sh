@@ -12,7 +12,7 @@ git init -q "$THRONE_DIR"
 git -C "$THRONE_DIR" remote add origin https://github.com/throneproj/Throne
 git -C "$THRONE_DIR" fetch -q --depth 1 origin "$THRONE_CORE_REF"
 git -C "$THRONE_DIR" checkout -q --detach FETCH_HEAD
-git -C "$THRONE_DIR" apply "$PWD/buildScript/patches/throne-android-with-tailscale.patch"
+bash buildScript/patches/throne-android-with-tailscale.sh "$THRONE_DIR"
 
 go install github.com/sagernet/gomobile/cmd/gomobile@v0.1.13
 go install github.com/sagernet/gomobile/cmd/gobind@v0.1.13
